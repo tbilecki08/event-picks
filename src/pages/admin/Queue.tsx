@@ -184,7 +184,7 @@ function RevealCard({ b, pending, open, onDone }: { b: Board; pending: number; o
               <li key={w.guest_id} className="flex justify-between"><span>{w.place}. {w.name}</span><b className="text-gold">{money(w.amount_cents)}</b></li>
             ))}
             {b.payout.winners.length === 0 && <li className="text-muted">No eligible winner yet.</li>}
-            {b.payout.couple_cents > 0 && <li className="flex justify-between"><span>💍 Newlyweds</span><b className="text-gold">{money(b.payout.couple_cents)}</b></li>}
+            {b.payout.couple_cents > 0 && <li className="flex justify-between"><span>💍 Honeymoon fund</span><b className="text-gold">{money(b.payout.couple_cents)}</b></li>}
           </ul>
           {warnings.length > 0 && (
             <p className="text-sm text-orange-300">Before revealing: {warnings.join(' · ')}.</p>

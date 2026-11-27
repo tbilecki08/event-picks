@@ -74,7 +74,7 @@ Not required. Only worth it on Workers Paid (the free plan counts every database
 - When a question locks (global time, its own hold-open time, or an admin tap), the app counts picks per option and freezes the points: `p = (n+1)/(N+k)`, `points = weight × clamp(round(10/p), 10, 100)`. A fixed-odds override uses `round(10 × multiplier × weight)` instead.
 - Wrong or missing picks score 0. Voided questions score nothing. Scores are always recalculated from the frozen snapshots, so changing an answer can't make totals drift.
 - Ties on points are broken by the ceremony-length guess: at or under the real number beats over, then the closest guess, then the earliest submission. A skipped guess ranks last. Until the number is entered, ties show as `T-2`.
-- **Newlyweds' share** (Settings): a percentage of the pot set aside for the couple, taken off the top. The winner(s) split the rest. Shown on phones, the TV and the winner reveal. Default 0%.
+- **Honeymoon fund** (Settings): a percentage of the pot set aside for the couple, taken off the top. The winner(s) split the rest. Guests see it as a dollar amount on phones, the TV and the winner reveal. Default 0%.
 - Payout modes: winner takes all (default), split among ties for first, or top 3 (60/30/10, editable). By default only guests marked Paid who joined before lock can win money; everyone still appears on the board.
 
 ## Notes and small changes from the handoff doc

@@ -86,7 +86,7 @@ export default function Settings() {
             ))}
           </div>
         )}
-        <label className="block text-xs text-muted">Newlyweds' share of the pot (%). Set aside for the couple; the winner(s) split the rest. 0 = all to winners.
+        <label className="block text-xs text-muted">Honeymoon fund (% of the pot). Set aside for the couple; the winner(s) split the rest. Guests see the dollar amount. 0 = all to winners.
           <input inputMode="decimal" className={input} value={f.couple_cut_pct} onChange={(e) => set('couple_cut_pct', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 25" /></label>
         <label className="block text-xs text-muted">Payment note shown to guests
           <input className={input} value={f.payment_note} onChange={(e) => set('payment_note', e.target.value)} placeholder="Venmo @christie-j or Zelle 555-0100" /></label>

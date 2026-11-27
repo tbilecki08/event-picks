@@ -93,7 +93,7 @@ export function InfoBanner({ event, pot }: { event: PublicEvent; pot: number }) 
         </div>
         <div className="text-muted text-xs">Pay outside the app. An admin ticks you off when it lands.</div>
         {event.couple_cut_pct > 0 && (
-          <div className="text-gold text-xs mt-0.5">💍 {event.couple_cut_pct}% of the pot ({money(Math.round(pot * event.couple_cut_pct / 100))}) goes to the newlyweds</div>
+          <div className="text-gold text-xs mt-0.5">💍 {money(Math.round(pot * event.couple_cut_pct / 100))} of the pot goes to the honeymoon fund</div>
         )}
       </div>
       <div className="text-right">
