@@ -132,7 +132,7 @@ export default function Tv() {
                   <span key={i} className="px-10"><span className="text-gold">◆</span> {f.prompt} <b className="text-gold">{f.correct_label}</b> pays {f.correct_points}</span>
                 ))}
               </div>
-            ) : <span className="text-2xl text-muted px-6">Place your bets. Long shots pay big. The house always cries.</span>}
+            ) : <span className="text-2xl text-muted px-6">Place your bets. Long shots pay big, and love is a sure thing.</span>}
           </div>
         </div>
         {celebrate && !reveal && <Celebration key={celebrate.id + (celebrate.resolved_at ?? '')} f={celebrate} />}

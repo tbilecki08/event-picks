@@ -73,10 +73,10 @@ export default function Join() {
         </div>
         <p className="font-display text-2xl font-bold">Place your bets.</p>
         <p className="text-sm text-muted mt-2">
-          Call the cake smash, the tears and the toasts. Long shots pay big. The house always cries.
+          Call the cake smash, the happy tears and the toasts. Long shots pay big, and love is a sure thing.
         </p>
         <div className="flex justify-center gap-3 mt-5">
-          <Chip value="13" /><Chip value="49" size={48} /><Chip value="100" />
+          <Chip value="20" /><Chip value="50" size={48} /><Chip value="100" />
         </div>
       </div>
 
