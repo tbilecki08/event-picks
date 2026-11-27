@@ -200,12 +200,15 @@ let boardCache: { key: string; at: number; data: unknown } | null = null;
 export function clearBoardCache() { boardCache = null; }
 
 // ---------------------------------------------------------------- app
-export function createApp(getDb: (env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) => Db) {
+export function createApp(
+  getDb: (env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) => Db,
+  explain: (err: unknown) => string = () => 'Unexpected server error.',
+) {
   const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 
   app.onError((err, c) => {
     console.error(err);
-    return c.json({ error: 'server_error' }, 500);
+    return c.json({ error: 'server_error', hint: explain(err) }, 500);
   });
 
   app.use('/api/*', async (c, next) => {

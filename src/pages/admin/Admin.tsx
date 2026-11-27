@@ -87,6 +87,7 @@ function Login({ onIn }: { onIn: () => void }) {
         : e instanceof ApiError && e.code === 'admin_not_configured' ? 'ADMIN_PASSCODE is not set on the server.'
         : e instanceof ApiError && e.code === 'wrong_passcode' ? 'Wrong passcode.'
         : e instanceof ApiError && e.code === 'event_not_found' ? 'Database connected, but the event is missing. Run supabase/setup_all.sql in Supabase.'
+        : e instanceof ApiError && e.hint ? e.hint
         : e instanceof ApiError && e.status >= 500 ? 'The server can’t reach the database. Check DATABASE_URL in Cloudflare.'
         : 'Couldn’t sign in. Check your connection.');
     } finally { setBusy(false); }
