@@ -75,6 +75,7 @@ Not required. Only worth it on Workers Paid (the free plan counts every database
 - Wrong or missing picks score 0. Voided questions score nothing. Scores are always recalculated from the frozen snapshots, so changing an answer can't make totals drift.
 - Ties on points are broken by the ceremony-length guess: at or under the real number beats over, then the closest guess, then the earliest submission. A skipped guess ranks last. Until the number is entered, ties show as `T-2`.
 - **Honeymoon fund** (Settings): a percentage of the pot set aside for the couple, taken off the top. The winner(s) split the rest. Guests see it as a dollar amount on phones, the TV and the winner reveal. Default 0%.
+- **Honeymoon gifts:** guests can give extra on top of their buy-in (My Picks or Live Board → 💍 Give to the honeymoon fund). They pay the couple directly; an admin confirms it on the **Fund** tab. Only received gifts count, and gifts never go into the prize pot. Admins can also add gifts from people who aren't playing, and export the list for thank-you notes. Turn it off, or set a separate Venmo/Zelle for gifts, in Settings.
 - Payout modes: winner takes all (default), split among ties for first, or top 3 (60/30/10, editable). By default only guests marked Paid who joined before lock can win money; everyone still appears on the board.
 
 ## Notes and small changes from the handoff doc

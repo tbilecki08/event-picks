@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, ApiError, usePoll, money, pct, cx, getToken } from '../lib';
 import { Btn, Chip, GuestNav, InfoBanner, Loading, Title, modeLabel, type Board, type FeedItem, type LeaderRow } from '../ui';
 import type { Question } from './Play';
+import { GiftCard } from '../GiftCard';
 
 export default function Live() {
   const board = usePoll(() => api<Board>('/api/board'), 5000);
@@ -30,7 +31,7 @@ export default function Live() {
   return (
     <main className="max-w-md mx-auto pb-28 px-4 pt-6 space-y-6">
       <Title sub={`${b.guests} at the table · ${modeLabel(b.event.payout_mode)}`}>The Odds Board</Title>
-      <InfoBanner event={b.event} pot={b.pot_cents} />
+      <InfoBanner event={b.event} pot={b.pot_cents} fund={b.fund.total_cents} />
 
       {b.reveal && b.payout.winners.length > 0 && (
         <div className="deco rounded-lg bg-oxblood p-5 text-center pop">
@@ -41,7 +42,7 @@ export default function Live() {
               <div className="text-gold font-bold">{money(w.amount_cents)}</div>
             </div>
           ))}
-          {b.payout.couple_cents > 0 && <p className="mt-3 text-sm">💍 Plus <b className="text-gold">{money(b.payout.couple_cents)}</b> to the honeymoon fund</p>}
+          {b.fund.total_cents > 0 && <p className="mt-3 text-sm">💍 Plus <b className="text-gold">{money(b.fund.total_cents)}</b> for the honeymoon fund</p>}
           {myRow && b.payout.winners.some((w) => w.guest_id === myRow.guest_id) && <p className="mt-3 font-display text-xl text-gold">That's you! Find the couple to collect.</p>}
         </div>
       )}
@@ -110,6 +111,8 @@ export default function Live() {
           })}
         </section>
       )}
+
+      {me && <GiftCard event={b.event} onChange={board.refresh} />}
 
       {open.length > 0 && (
         <section className="space-y-2">

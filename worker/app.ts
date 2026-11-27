@@ -31,6 +31,8 @@ export interface EventRow {
   payout_split: number[];
   prize_paid_only: boolean;
   couple_cut_pct: number;
+  gifts_enabled: boolean;
+  fund_note: string;
   lock_at: string | Date | null;
   tiebreaker_question_id: string | null;
   reveal_at?: string | Date | null;
@@ -115,13 +117,28 @@ async function ensureSchema(db: Db) {
     `select count(*)::int as n from information_schema.columns
       where table_schema = 'public'
         and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv'))
-          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct')))`,
+          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_enabled', 'fund_note')))`,
   );
-  if (n < 4) {
+  const [{ g }] = await db.q<{ g: boolean }>(`select to_regclass('public.gifts') is not null as g`);
+  if (n < 6 || !g) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table events add column if not exists reveal_at timestamptz`);
     await db.q(`alter table events add column if not exists couple_cut_pct numeric not null default 0`);
+    await db.q(`alter table events add column if not exists gifts_enabled boolean not null default true`);
+    await db.q(`alter table events add column if not exists fund_note text not null default ''`);
+    for (const stmt of `create table if not exists gifts (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references events(id) on delete cascade,
+  guest_id uuid references guests(id) on delete cascade,
+  name text not null,
+  amount_cents int not null check (amount_cents > 0),
+  status text not null default 'pledged' check (status in ('pledged','received')),
+  received_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists gifts_event_idx on gifts(event_id);
+alter table gifts enable row level security;`.split(';').map((x) => x.trim()).filter(Boolean)) await db.q(stmt);
   }
   schemaChecked = true;
 }
@@ -141,6 +158,8 @@ function publicEvent(e: EventRow) {
     payout_split: e.payout_split,
     prize_paid_only: e.prize_paid_only,
     couple_cut_pct: e.couple_cut_pct,
+    gifts_enabled: e.gifts_enabled !== false,
+    fund_note: e.fund_note ?? '',
     lock_at: e.lock_at,
     tiebreaker_question_id: e.tiebreaker_question_id,
   };
@@ -165,6 +184,7 @@ async function buildBoard(db: Db, e: EventRow) {
     ),
     db.q<{ id: string }>(`select id from guests where event_id = $1 and hidden_on_tv`, [e.id]),
   ]);
+  const fundGifts = await giftTotals(db, e.id);
   const hidden = new Set(hiddenRows.map((h) => h.id));
   const publicName = (id: string, name: string) => (hidden.has(id) ? 'Hidden guest' : name);
   const tbq = qs.find((q: any) => q.id === e.tiebreaker_question_id);
@@ -215,6 +235,12 @@ async function buildBoard(db: Db, e: EventRow) {
     pot_cents: payout.pot_cents,
     payout: { ...payout, winners: payout.winners.map((w) => ({ ...w, name: publicName(w.guest_id, w.name) })) },
     reveal: e.reveal_at != null,
+    fund: {
+      pot_share_cents: payout.couple_cents,
+      gifts_cents: fundGifts.received_cents,
+      gift_count: fundGifts.received_count,
+      total_cents: payout.couple_cents + fundGifts.received_cents,
+    },
     leaderboard: ranked.map((r) => ({
       guest_id: r.guest_id, name: publicName(r.guest_id, r.name), points: r.points, correct: r.correct,
       rank: r.rank, rank_label: r.rank_label, tied: r.tied, eligible: r.eligible, hidden: hidden.has(r.guest_id),
@@ -222,6 +248,18 @@ async function buildBoard(db: Db, e: EventRow) {
     feed,
     recent,
   };
+}
+
+async function giftTotals(db: Db, eventId: string) {
+  const [r] = await db.q<{ received_cents: number; received_count: number; pledged_cents: number; pledged_count: number }>(
+    `select coalesce(sum(amount_cents) filter (where status = 'received'), 0)::int as received_cents,
+            (count(*) filter (where status = 'received'))::int as received_count,
+            coalesce(sum(amount_cents) filter (where status = 'pledged'), 0)::int as pledged_cents,
+            (count(*) filter (where status = 'pledged'))::int as pledged_count
+       from gifts where event_id = $1`,
+    [eventId],
+  );
+  return r;
 }
 
 // Short in-memory cache so 130 phones polling the board don't each hit the database.
@@ -291,7 +329,10 @@ export function createApp(
       `select count(*) filter (where paid)::int as paid, count(*)::int as guests from guests where event_id = $1`,
       [e.id],
     );
-    return c.json({ event: publicEvent(e), pot_cents: paid * e.buy_in_cents, guests, now: new Date().toISOString() });
+    const pot = paid * e.buy_in_cents;
+    const gifts = await giftTotals(c.var.db, e.id);
+    const share = Math.round((pot * Math.min(100, Math.max(0, e.couple_cut_pct))) / 100);
+    return c.json({ event: publicEvent(e), pot_cents: pot, fund_cents: share + gifts.received_cents, guests, now: new Date().toISOString() });
   });
 
   app.get('/api/board', async (c) => {
@@ -469,6 +510,36 @@ export function createApp(
     const qid = c.req.param('qid');
     if (!isUuid(qid)) return c.json({ error: 'invalid' }, 400);
     await c.var.db.q(`delete from reports where guest_id = $1 and question_id = $2`, [c.var.guest!.id, qid]);
+    return c.json({ ok: true });
+  });
+
+  // ---------------- honeymoon fund gifts (guest side)
+  app.get('/api/gifts', requireGuest, async (c) => {
+    const rows = await c.var.db.q(
+      `select id, amount_cents, status, created_at, received_at from gifts where guest_id = $1 order by created_at`,
+      [c.var.guest!.id],
+    );
+    return c.json({ gifts: rows });
+  });
+
+  /** Pledge a gift (or change the open pledge). Paid outside the app; an admin marks it received. */
+  app.post('/api/gifts', requireGuest, async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    if (e.gifts_enabled === false) return c.json({ error: 'gifts_off' }, 409);
+    const b = await body(c);
+    const cents = Math.round(Number(b.amount_cents));
+    if (!(cents >= 100 && cents <= 100000)) return c.json({ error: 'amount_1_to_1000_dollars' }, 400);
+    const g = c.var.guest!;
+    if (await rateLimited(db, `gift:${g.id}`, 20, 3600)) return c.json({ error: 'slow_down' }, 429);
+    const [open] = await db.q(`select id from gifts where guest_id = $1 and status = 'pledged'`, [g.id]);
+    if (open) await db.q(`update gifts set amount_cents = $2, created_at = now() where id = $1`, [open.id, cents]);
+    else await db.q(`insert into gifts (event_id, guest_id, name, amount_cents) values ($1, $2, $3, $4)`, [e.id, g.id, g.name, cents]);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/api/gifts/pledge', requireGuest, async (c) => {
+    await c.var.db.q(`delete from gifts where guest_id = $1 and status = 'pledged'`, [c.var.guest!.id]);
     return c.json({ ok: true });
   });
 
@@ -934,6 +1005,8 @@ export function createApp(
         f.payout_split = JSON.stringify(s);
       }
       if (b.prize_paid_only !== undefined) f.prize_paid_only = Boolean(b.prize_paid_only);
+      if (b.gifts_enabled !== undefined) f.gifts_enabled = Boolean(b.gifts_enabled);
+      if (b.fund_note !== undefined) f.fund_note = String(b.fund_note).slice(0, 300);
       if (b.couple_cut_pct !== undefined) {
         const n = Number(b.couple_cut_pct);
         if (!(n >= 0 && n <= 100)) throw new Error('newlyweds_share_must_be_0_to_100');
@@ -966,6 +1039,88 @@ export function createApp(
     }
     clearBoardCache();
     return c.json({ event: await loadEvent(db, e.slug) });
+  });
+
+  // ---------------- honeymoon fund gifts (admin side)
+  admin.get('/gifts', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const rows = await db.q(
+      `select gi.id, gi.name, gi.amount_cents, gi.status, gi.created_at, gi.received_at, gi.guest_id
+         from gifts gi where gi.event_id = $1
+        order by (gi.status = 'pledged') desc, gi.created_at desc`,
+      [e.id],
+    );
+    const totals = await giftTotals(db, e.id);
+    const [{ paid }] = await db.q(`select count(*) filter (where paid)::int as paid from guests where event_id = $1`, [e.id]);
+    const pot = paid * e.buy_in_cents;
+    const share = Math.round((pot * Math.min(100, Math.max(0, e.couple_cut_pct))) / 100);
+    return c.json({ gifts: rows, totals: { ...totals, pot_share_cents: share, fund_total_cents: share + totals.received_cents } });
+  });
+
+  /** Record a gift from anyone (e.g. a relative who isn't playing). */
+  admin.post('/gifts', async (c) => {
+    const db = c.var.db;
+    const b = await body(c);
+    const name = normalizeName(b.name);
+    const cents = Math.round(Number(b.amount_cents));
+    if (!name) return c.json({ error: 'invalid_name' }, 400);
+    if (!(cents >= 100 && cents <= 1000000)) return c.json({ error: 'invalid_amount' }, 400);
+    const received = b.received !== false;
+    await db.q(
+      `insert into gifts (event_id, name, amount_cents, status, received_at) values ($1, $2, $3, $4, ${received ? 'now()' : 'null'})`,
+      [c.var.event.id, name, cents, received ? 'received' : 'pledged'],
+    );
+    await audit(db, c.var.event.id, 'gift_add', { name, amount_cents: cents, received });
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  admin.put('/gifts/:id', async (c) => {
+    const db = c.var.db;
+    const id = c.req.param('id');
+    if (!isUuid(id)) return c.json({ error: 'not_found' }, 404);
+    const [gift] = await db.q(`select * from gifts where id = $1 and event_id = $2`, [id, c.var.event.id]);
+    if (!gift) return c.json({ error: 'not_found' }, 404);
+    const b = await body(c);
+    if (typeof b.received === 'boolean') {
+      await db.q(
+        `update gifts set status = $2, received_at = ${b.received ? 'now()' : 'null'} where id = $1`,
+        [id, b.received ? 'received' : 'pledged'],
+      );
+      await audit(db, c.var.event.id, b.received ? 'gift_received' : 'gift_unreceived', { name: gift.name, amount_cents: gift.amount_cents });
+    }
+    if (b.amount_cents !== undefined) {
+      const cents = Math.round(Number(b.amount_cents));
+      if (!(cents >= 100 && cents <= 1000000)) return c.json({ error: 'invalid_amount' }, 400);
+      await db.q(`update gifts set amount_cents = $2 where id = $1`, [id, cents]);
+      await audit(db, c.var.event.id, 'gift_amount', { name: gift.name, from: gift.amount_cents, to: cents });
+    }
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  admin.delete('/gifts/:id', async (c) => {
+    const db = c.var.db;
+    const id = c.req.param('id');
+    if (!isUuid(id)) return c.json({ error: 'not_found' }, 404);
+    const [gift] = await db.q(`delete from gifts where id = $1 and event_id = $2 returning name, amount_cents`, [id, c.var.event.id]);
+    if (!gift) return c.json({ error: 'not_found' }, 404);
+    await audit(db, c.var.event.id, 'gift_remove', gift);
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  admin.get('/export/gifts.csv', async (c) => {
+    const rows = await c.var.db.q(
+      `select name, amount_cents, status, created_at, received_at from gifts where event_id = $1 order by created_at`,
+      [c.var.event.id],
+    );
+    const csv = toCsv([
+      ['name', 'amount_dollars', 'status', 'pledged_at', 'received_at'],
+      ...rows.map((r: any) => [r.name, (r.amount_cents / 100).toFixed(2), r.status, new Date(r.created_at).toISOString(), r.received_at ? new Date(r.received_at).toISOString() : '']),
+    ]);
+    return c.body(csv, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="honeymoon-fund.csv"' });
   });
 
   // ---------------- winner reveal
@@ -1045,6 +1200,7 @@ export function createApp(
     );
     await db.q(`delete from rate_hits`);
     await db.q(`update events set reveal_at = null where id = $1`, [e.id]);
+    await db.q(`delete from gifts where event_id = $1`, [e.id]);
     await audit(db, e.id, 'reset_event_data', { guests_removed: n });
     clearBoardCache();
     return c.json({ ok: true, guests_removed: n });

@@ -347,6 +347,43 @@ describe('hide from TV and winner reveal', () => {
   });
 });
 
+describe('honeymoon fund gifts', () => {
+  it('pledges become fund money only when received, and never touch the prize pot', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { couple_cut_pct: 10 } });
+    const t = await join('Aunt Linda');
+    const g = (await req('/api/admin/guests', { admin: true })).data.guests[0];
+    await req(`/api/admin/guests/${g.id}`, { method: 'PUT', admin: true, json: { paid: true } });
+    expect((await req('/api/gifts', { token: t, json: { amount_cents: 50 } })).status).toBe(400);
+    await req('/api/gifts', { token: t, json: { amount_cents: 2500 } });
+    await req('/api/gifts', { token: t, json: { amount_cents: 5000 } }); // changes the open pledge
+    let mine = (await req('/api/gifts', { token: t })).data.gifts;
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ amount_cents: 5000, status: 'pledged' });
+    let b = await board();
+    expect(b.fund).toEqual({ pot_share_cents: 200, gifts_cents: 0, gift_count: 0, total_cents: 200 });
+    const list = (await req('/api/admin/gifts', { admin: true })).data;
+    expect(list.totals.pledged_cents).toBe(5000);
+    await req(`/api/admin/gifts/${list.gifts[0].id}`, { method: 'PUT', admin: true, json: { received: true } });
+    await req('/api/admin/gifts', { admin: true, json: { name: 'Grandma Rose', amount_cents: 10000 } }); // not playing
+    b = await board();
+    expect(b.fund).toEqual({ pot_share_cents: 200, gifts_cents: 15000, gift_count: 2, total_cents: 15200 });
+    expect(b.pot_cents).toBe(2000);                         // pot unchanged by gifts
+    expect(b.payout.winners[0].amount_cents).toBe(1800);    // winner gets pot minus 10%
+    const ev = (await req('/api/event')).data;
+    expect(ev.fund_cents).toBe(15200);
+    // a received gift can't be cancelled by the guest
+    await req('/api/gifts/pledge', { method: 'DELETE', token: t });
+    expect((await req('/api/gifts', { token: t })).data.gifts).toHaveLength(1);
+    // gifts can be turned off
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { gifts_enabled: false } });
+    expect((await req('/api/gifts', { token: t, json: { amount_cents: 1000 } })).status).toBe(409);
+    const csv = await req('/api/admin/export/gifts.csv', { admin: true });
+    expect(csv.data).toContain('Grandma Rose,100.00,received');
+  });
+});
+
 describe('scale and reset', () => {
   it('130 guests x 41 questions: board builds quickly', async () => {
     await resetDb();

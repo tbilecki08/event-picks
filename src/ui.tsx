@@ -12,6 +12,8 @@ export interface PublicEvent {
   payout_split: number[];
   prize_paid_only: boolean;
   couple_cut_pct: number;
+  gifts_enabled: boolean;
+  fund_note: string;
   lock_at: string | null;
   tiebreaker_question_id: string | null;
 }
@@ -30,6 +32,7 @@ export interface Board {
   pot_cents: number;
   payout: { mode: string; pot_cents: number; couple_cents: number; prize_cents: number; provisional: boolean; winners: { guest_id: string; name: string; place: number; amount_cents: number }[] };
   reveal: boolean;
+  fund: { pot_share_cents: number; gifts_cents: number; gift_count: number; total_cents: number };
   leaderboard: LeaderRow[];
   feed: FeedItem[];
   recent: FeedItem[];
@@ -82,7 +85,7 @@ export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode 
   );
 }
 
-export function InfoBanner({ event, pot }: { event: PublicEvent; pot: number }) {
+export function InfoBanner({ event, pot, fund }: { event: PublicEvent; pot: number; fund?: number }) {
   return (
     <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm flex items-center gap-3">
       <Chip value="$" size={34} />
@@ -92,9 +95,18 @@ export function InfoBanner({ event, pot }: { event: PublicEvent; pot: number }) 
           {event.payment_note && <> · {event.payment_note}</>}
         </div>
         <div className="text-muted text-xs">Pay outside the app. An admin ticks you off when it lands.</div>
-        {event.couple_cut_pct > 0 && (
-          <div className="text-gold text-xs mt-0.5">💍 {money(Math.round(pot * event.couple_cut_pct / 100))} of the pot goes to the honeymoon fund</div>
-        )}
+        {(() => {
+          const share = Math.round(pot * event.couple_cut_pct / 100);
+          const total = fund ?? share;
+          if (total <= 0) return null;
+          return (
+            <div className="text-gold text-xs mt-0.5">
+              💍 Honeymoon fund so far: <b>{money(total)}</b>
+              {share > 0 && total > share && <span className="text-muted"> (incl. {money(share)} from the pot)</span>}
+              {share > 0 && total === share && <span className="text-muted"> ({event.couple_cut_pct}% of the pot)</span>}
+            </div>
+          );
+        })()}
       </div>
       <div className="text-right">
         <div className="text-[10px] uppercase tracking-widest text-muted">Pot</div>

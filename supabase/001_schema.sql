@@ -18,6 +18,8 @@ create table if not exists events (
   payout_split jsonb not null default '[60,30,10]',
   prize_paid_only boolean not null default true,
   couple_cut_pct numeric not null default 0 check (couple_cut_pct >= 0 and couple_cut_pct <= 100),
+  gifts_enabled boolean not null default true,
+  fund_note text not null default '',
   lock_at timestamptz,
   tiebreaker_question_id uuid,
   reveal_at timestamptz,
@@ -102,6 +104,20 @@ create table if not exists reports (
   created_at timestamptz not null default now(),
   unique (guest_id, question_id)
 );
+
+-- Extra gifts to the honeymoon fund (paid outside the app, confirmed by an admin).
+create table if not exists gifts (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references events(id) on delete cascade,
+  guest_id uuid references guests(id) on delete cascade,
+  name text not null,
+  amount_cents int not null check (amount_cents > 0),
+  status text not null default 'pledged' check (status in ('pledged','received')),
+  received_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists gifts_event_idx on gifts(event_id);
+alter table gifts enable row level security;
 
 create table if not exists audit_log (
   id bigserial primary key,

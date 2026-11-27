@@ -7,11 +7,12 @@ import Questions from './Questions';
 import Guests from './Guests';
 import Settings from './Settings';
 import Qr from './Qr';
+import Fund from './Fund';
 
 export interface AdminEvent {
   id: string; slug: string; couple_names: string; wedding_date: string | null; timezone: string;
   buy_in_cents: number; payment_note: string; payout_mode: string; payout_split: number[];
-  prize_paid_only: boolean; couple_cut_pct: number; lock_at: string | null; tiebreaker_question_id: string | null;
+  prize_paid_only: boolean; couple_cut_pct: number; gifts_enabled: boolean; fund_note: string; lock_at: string | null; tiebreaker_question_id: string | null;
 }
 
 const Ctx = createContext<{ event: AdminEvent; reload: () => void } | null>(null);
@@ -50,6 +51,7 @@ export default function Admin() {
           <NavLink end to="/admin" className={tab}>Results</NavLink>
           <NavLink to="/admin/questions" className={tab}>Questions</NavLink>
           <NavLink to="/admin/guests" className={tab}>Guests</NavLink>
+          <NavLink to="/admin/fund" className={tab}>Fund</NavLink>
           <NavLink to="/admin/settings" className={tab}>Settings</NavLink>
           <NavLink to="/admin/qr" className={tab}>QR card</NavLink>
         </nav>
@@ -66,6 +68,7 @@ export default function Admin() {
             <Route index element={<Queue />} />
             <Route path="questions" element={<Questions />} />
             <Route path="guests" element={<Guests />} />
+            <Route path="fund" element={<Fund />} />
             <Route path="settings" element={<Settings />} />
             <Route path="qr" element={<Qr />} />
           </Routes>

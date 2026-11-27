@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, usePoll, fmtTime, pct, cx } from '../lib';
 import { Btn, Chip, GuestNav, InfoBanner, Loading, NotJoined, Title, type PublicEvent } from '../ui';
+import { GiftCard } from '../GiftCard';
 
 export interface QOption { id: string; label: string; count?: number; share?: number; points?: number | null }
 export interface Question {
@@ -20,6 +21,7 @@ const storePending = (p: Record<string, Pick>) => { try { localStorage.setItem(P
 export default function Play() {
   const [event, setEvent] = useState<PublicEvent | null>(null);
   const [pot, setPot] = useState(0);
+  const [fund, setFund] = useState(0);
   const [unauth, setUnauth] = useState(false);
   const [save, setSave] = useState<Record<string, SaveState>>({});
   const pending = useRef<Record<string, Pick>>(loadPending());
@@ -42,7 +44,7 @@ export default function Play() {
   }, 20000);
 
   useEffect(() => {
-    const load = () => api('/api/event').then((d) => { setEvent(d.event); setPot(d.pot_cents); }).catch(() => {});
+    const load = () => api('/api/event').then((d) => { setEvent(d.event); setPot(d.pot_cents); setFund(d.fund_cents ?? 0); }).catch(() => {});
     load();
     const t = setInterval(() => { if (!document.hidden) load(); }, 60000);
     return () => clearInterval(t);
@@ -134,7 +136,8 @@ export default function Play() {
 
       <div className="px-4 pt-6 space-y-6">
         <Title sub="Tap to pick. Change your mind any time before lock.">Place Your Bets</Title>
-        <InfoBanner event={event} pot={pot} />
+        <InfoBanner event={event} pot={pot} fund={fund} />
+        <GiftCard event={event} />
         <p className="text-xs text-muted text-center leading-relaxed">
           Fewer people on your side means more points if you're right (10–100 per question, more on 2× moments).
           Wrong picks score 0, never negative. Odds stay hidden until a question locks.
