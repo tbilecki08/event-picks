@@ -290,7 +290,7 @@ begin
 
   insert into events (slug, couple_names, wedding_date, timezone, buy_in_cents, payment_note)
   values ('christie-jonathan', 'Christie & Jonathan', '2026-12-03', 'America/New_York',
-          2000, 'Venmo @your-handle (set this in admin settings)')
+          2000, 'Zelle (set the phone or email in admin settings)')
   returning id into v_e;
 
   for r in

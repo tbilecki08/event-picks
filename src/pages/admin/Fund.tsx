@@ -66,7 +66,7 @@ export default function Fund() {
 
       <section className="space-y-2">
         <h2 className="font-display text-lg text-gold">Waiting to arrive ({pledged.length})</h2>
-        <p className="text-xs text-muted">Check Venmo/Zelle, then tap Received. Only received gifts count toward the fund.</p>
+        <p className="text-xs text-muted">Check Zelle, then tap Received. Only received gifts count toward the fund.</p>
         {pledged.length === 0 && <p className="text-sm text-muted">Nothing waiting.</p>}
         {pledged.map((g) => <Row key={g.id} g={g} tz={event.timezone} onMark={mark} onRemove={remove} />)}
       </section>

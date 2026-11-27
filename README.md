@@ -46,7 +46,7 @@ Every push to `main` redeploys automatically.
 
 ## Wedding-week checklist (open items from the handoff doc)
 
-- [ ] **Settings:** buy-in amount, Venmo/Zelle handle (payment note), payout mode, prize eligibility
+- [ ] **Settings:** buy-in amount, Zelle phone or email (payment note), payout mode, prize eligibility
 - [ ] **Settings → Global lock time:** set it to just before the ceremony starts. Until it's set, picks never lock on their own (the admin screen shows a red warning).
 - [ ] **Questions:** trim and edit to the real timeline (e.g. the "by 9 PM" questions). Set 2× on the big moments. Use **Hold open until** for anything that should stay open past the ceremony (toasts, cake).
 - [ ] **Tiebreaker:** confirm the wording, and decide who times the ceremony. Enter the number in **Results** when it's known.
@@ -76,7 +76,7 @@ Not required. Only worth it on Workers Paid (the free plan counts every database
 - Wrong or missing picks score 0. Voided questions score nothing. Scores are always recalculated from the frozen snapshots, so changing an answer can't make totals drift.
 - Ties on points are broken by the ceremony-length guess: at or under the real number beats over, then the closest guess, then the earliest submission. A skipped guess ranks last. Until the number is entered, ties show as `T-2`.
 - **Honeymoon fund** (Settings): a percentage of the pot set aside for the couple, taken off the top. The winner(s) split the rest. Guests see it as a dollar amount on phones, the TV and the winner reveal. Default 0%.
-- **Honeymoon gifts:** guests can give extra on top of their buy-in (My Picks or Live Board → 💍 Give to the honeymoon fund). They pay the couple directly; an admin confirms it on the **Fund** tab. Only received gifts count, and gifts never go into the prize pot. Admins can also add gifts from people who aren't playing, and export the list for thank-you notes. **Off by default:** turn it on with the switch at the top of the **Fund** tab (or in Settings, where you can also set a separate Venmo/Zelle for gifts).
+- **Honeymoon gifts:** guests can give extra on top of their buy-in (My Picks or Live Board → 💍 Give to the honeymoon fund). They pay the couple directly; an admin confirms it on the **Fund** tab. Only received gifts count, and gifts never go into the prize pot. Admins can also add gifts from people who aren't playing, and export the list for thank-you notes. **Off by default:** turn it on with the switch at the top of the **Fund** tab (or in Settings, where you can also set a separate Zelle for gifts).
 - Payout modes: winner takes all (default), split among ties for first, or top 3 (60/30/10, editable). By default only guests marked Paid who joined before lock can win money; everyone still appears on the board.
 
 ## Notes and small changes from the handoff doc

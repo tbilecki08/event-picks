@@ -97,7 +97,7 @@ export default function Settings() {
         </label>
         {f.gifts_on && (
           <label className="block text-xs text-muted">Where honeymoon gifts go (leave blank to use the buy-in payment note)
-            <input className={input} value={f.fund_note} onChange={(e) => set('fund_note', e.target.value)} placeholder="Venmo @christie-jonathan" /></label>
+            <input className={input} value={f.fund_note} onChange={(e) => set('fund_note', e.target.value)} placeholder="Zelle christie@email.com" /></label>
         )}
         <label className="block text-xs text-muted">Payment note shown to guests
           <input className={input} value={f.payment_note} onChange={(e) => set('payment_note', e.target.value)} placeholder="Venmo @christie-j or Zelle 555-0100" /></label>
