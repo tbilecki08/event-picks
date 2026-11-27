@@ -12,28 +12,33 @@ function useScale() {
   return s;
 }
 
-/** Marquee bulbs centered in the 34px frame band, evenly spaced, corners shared. */
-function Bulbs() {
-  const band = 34, c = band / 2, gap = 32;
+/** Two rows of marquee bulbs around the frame, evenly spaced, blinking in a checkerboard chase. */
+const BAND = 52;
+function ring(inset: number, gap: number) {
   const pts: [number, number][] = [];
-  const nx = Math.round((W - band) / gap), ny = Math.round((H - band) / gap);
-  const sx = (W - band) / nx, sy = (H - band) / ny;
-  for (let i = 0; i <= nx; i++) pts.push([c + i * sx, c]);                 // top, left to right
-  for (let j = 1; j <= ny; j++) pts.push([W - c, c + j * sy]);             // right, down
-  for (let i = nx - 1; i >= 0; i--) pts.push([c + i * sx, H - c]);         // bottom, right to left
-  for (let j = ny - 1; j >= 1; j--) pts.push([c, c + j * sy]);             // left, up
+  const w = W - 2 * inset, h = H - 2 * inset;
+  const nx = Math.round(w / gap), ny = Math.round(h / gap);
+  const sx = w / nx, sy = h / ny;
+  for (let i = 0; i <= nx; i++) pts.push([inset + i * sx, inset]);
+  for (let j = 1; j <= ny; j++) pts.push([W - inset, inset + j * sy]);
+  for (let i = nx - 1; i >= 0; i--) pts.push([inset + i * sx, H - inset]);
+  for (let j = ny - 1; j >= 1; j--) pts.push([inset, inset + j * sy]);
+  return pts;
+}
+function Bulbs() {
+  const outer = ring(14, 30);
+  const inner = ring(37, 30);
   return (
     <svg className="absolute inset-0 pointer-events-none" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
       <defs>
         <radialGradient id="bulb">
-          <stop offset="0%" stopColor="#FFF6DA" />
+          <stop offset="0%" stopColor="#FFF8E1" />
           <stop offset="55%" stopColor="#E2C27A" />
-          <stop offset="100%" stopColor="#C9A24B" />
+          <stop offset="100%" stopColor="#B88E35" />
         </radialGradient>
       </defs>
-      {pts.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r={6} fill="url(#bulb)" className={i % 2 ? 'bulb-b' : 'bulb-a'} />
-      ))}
+      {outer.map(([x, y], i) => <circle key={'o' + i} cx={x} cy={y} r={6} fill="url(#bulb)" className={i % 2 ? 'bulb-b' : 'bulb-a'} />)}
+      {inner.map(([x, y], i) => <circle key={'i' + i} cx={x} cy={y} r={6} fill="url(#bulb)" className={i % 2 ? 'bulb-a' : 'bulb-b'} />)}
     </svg>
   );
 }
@@ -57,7 +62,7 @@ export default function Tv() {
       <div style={{ width: W, height: H, left: '50%', top: '50%', transform: `translate(-50%, -50%) scale(${scale})` }} className="absolute">
         {/* marquee frame */}
         <Bulbs />
-        <div className="absolute inset-[34px] deco rounded-xl bg-ink-2 flex flex-col px-14 pt-6 pb-6 overflow-hidden">
+        <div className="absolute inset-[52px] deco rounded-xl bg-ink-2 flex flex-col px-14 pt-6 pb-6 overflow-hidden">
           <header className="flex items-end justify-between">
             <div>
               <div className="text-gold tracking-[.5em] uppercase text-xl">The Odds Board</div>
