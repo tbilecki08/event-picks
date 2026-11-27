@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wedding-prop-bets",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Every minute: lock questions whose lock time has passed, even if nobody loads a page.
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": { "EVENT_SLUG": "christie-jonathan" },
+  "observability": { "enabled": true }
+  // Secrets (set in the Cloudflare dashboard, never committed):
+  //   DATABASE_URL    Supabase "Transaction pooler" connection string (port 6543)
+  //   ADMIN_PASSCODE  shared admin passcode
+  //   SESSION_SECRET  any long random string
+}

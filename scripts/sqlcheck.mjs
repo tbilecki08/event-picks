@@ -1,0 +1,10 @@
+import { PGlite } from '@electric-sql/pglite';
+import fs from 'node:fs';
+const db = new PGlite();
+await db.exec(fs.readFileSync('supabase/001_schema.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/002_seed.sql','utf8'));
+const c = async (n,N,k)=> (await db.query('select compute_points($1,$2,$3,1,null) p',[n,N,k])).rows[0].p;
+console.log('A', await c(104,130,2), await c(26,130,2));
+console.log('B', await c(60,130,4), await c(40,130,4), await c(20,130,4), await c(10,130,4));
+console.log('no picks k=2', await c(0,0,2), 'override 3x w2', (await db.query('select compute_points(5,10,2,2,3) p')).rows[0].p);
+console.log((await db.query('select count(*) from questions')).rows, (await db.query('select tiebreaker_question_id is not null tb from events')).rows);

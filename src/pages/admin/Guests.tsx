@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { api, usePoll, cx, money } from '../../lib';
+import { Btn, Loading } from '../../ui';
+import { errText } from './Admin';
+import { ConfirmBtn } from './Queue';
+
+interface G { id: string; name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean }
+
+export default function Guests() {
+  const { data, refresh, setData } = usePoll(() => api<{ guests: G[]; total_questions: number; buy_in_cents: number }>('/api/admin/guests'), 10000);
+  const [filter, setFilter] = useState('');
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
+  const [err, setErr] = useState('');
+  if (!data) return <Loading />;
+
+  const paid = data.guests.filter((g) => g.paid).length;
+  const shown = data.guests.filter((g) => g.name.toLowerCase().includes(filter.toLowerCase()));
+
+  async function togglePaid(g: G) {
+    setErr('');
+    setData((d) => d && { ...d, guests: d.guests.map((x) => x.id === g.id ? { ...x, paid: !g.paid } : x) });
+    try { await api(`/api/admin/guests/${g.id}`, { method: 'PUT', json: { paid: !g.paid } }); }
+    catch (e) { setErr(errText(e)); }
+    refresh();
+  }
+  async function rename(g: G) {
+    setErr('');
+    try { await api(`/api/admin/guests/${g.id}`, { method: 'PUT', json: { name: newName } }); setRenaming(null); refresh(); }
+    catch (e) { setErr(errText(e)); }
+  }
+  async function remove(g: G) {
+    try { await api(`/api/admin/guests/${g.id}`, { method: 'DELETE' }); refresh(); } catch (e) { setErr(errText(e)); }
+  }
+
+  return (
+    <div className="space-y-3">
+      <h1 className="font-display text-2xl font-bold text-gold">Guests ({data.guests.length})</h1>
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <Stat label="Paid" value={`${paid}`} />
+        <Stat label="Unpaid" value={`${data.guests.length - paid}`} />
+        <Stat label="Pot" value={money(paid * data.buy_in_cents)} />
+      </div>
+      <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search names"
+        className="w-full min-h-12 rounded-md bg-ivory text-ink px-3" />
+      {err && <p className="text-sm text-red-300">{err}</p>}
+      <ul className="space-y-1.5">
+        {shown.map((g) => (
+          <li key={g.id} className="rounded-md bg-ink-2 border border-ivory/10 p-2">
+            <div className="flex items-center gap-2">
+              <button onClick={() => togglePaid(g)}
+                className={cx('min-h-12 w-20 rounded-md font-bold text-sm border-2', g.paid ? 'bg-gold text-ink border-gold' : 'border-ivory/30 text-muted')}>
+                {g.paid ? '✓ Paid' : 'Unpaid'}
+              </button>
+              <button className="flex-1 text-left" onClick={() => { setRenaming(renaming === g.id ? null : g.id); setNewName(g.name); }}>
+                <div className="font-semibold">{g.name}</div>
+                <div className="text-xs text-muted">
+                  {g.answered}/{data.total_questions} picks
+                  {!g.has_tiebreaker && <span className="text-gold"> · no tiebreaker</span>}
+                  {!g.joined_before_lock && <span> · joined after lock</span>}
+                </div>
+              </button>
+            </div>
+            {renaming === g.id && (
+              <div className="flex gap-2 mt-2">
+                <input className="flex-1 min-h-12 rounded-md bg-ivory text-ink px-3" value={newName} onChange={(e) => setNewName(e.target.value)} />
+                <Btn onClick={() => rename(g)}>Rename</Btn>
+                <ConfirmBtn variant="red" onConfirm={() => remove(g)} confirmText="Remove + picks?">Remove</ConfirmBtn>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md bg-ink-3 p-2">
+      <div className="text-[10px] uppercase tracking-widest text-muted">{label}</div>
+      <div className="font-display text-xl font-bold text-gold">{value}</div>
+    </div>
+  );
+}

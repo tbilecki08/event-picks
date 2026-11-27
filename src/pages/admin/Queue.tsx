@@ -1,0 +1,146 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { api, usePoll, cx, fmtTime, plural } from '../../lib';
+import { Btn, Loading } from '../../ui';
+import { errText, useAdmin } from './Admin';
+
+interface QOpt { id: string; label: string; locked_count: number; locked_points: number | null; reports: number }
+interface QItem {
+  id: string; category: string; prompt: string; type: string; status: string; weight: number;
+  locked_at: string | null; resolved_at: string | null; correct_option_id: string | null; numeric_actual: number | null;
+  options: QOpt[]; report_total: number; suggested_option_id: string | null;
+}
+
+/** A button that needs a second tap within 4 seconds. No pop-up dialogs. */
+export function ConfirmBtn({ children, confirmText = 'Tap again to confirm', onConfirm, variant = 'dark', className, disabled }: {
+  children: ReactNode; confirmText?: string; onConfirm: () => void; variant?: 'gold' | 'ghost' | 'red' | 'dark'; className?: string; disabled?: boolean;
+}) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t); }, [armed]);
+  return (
+    <Btn variant={armed ? 'red' : variant} className={className} disabled={disabled}
+      onClick={() => { if (armed) { setArmed(false); onConfirm(); } else setArmed(true); }}>
+      {armed ? confirmText : children}
+    </Btn>
+  );
+}
+
+export default function Queue() {
+  const { event } = useAdmin();
+  const { data, refresh } = usePoll(() => api<{ pending: QItem[]; resolved: QItem[]; open_count: number }>('/api/admin/queue'), 5000);
+  const [msg, setMsg] = useState('');
+  const [showResolved, setShowResolved] = useState(false);
+  if (!data) return <Loading />;
+
+  async function lockAll() {
+    try { const r = await api('/api/admin/lock-all', { json: {} }); setMsg(`Locked ${plural(r.locked, 'question')}.`); refresh(); }
+    catch (e) { setMsg(errText(e)); }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <div className="flex-1">
+          <h1 className="font-display text-2xl font-bold text-gold">Results queue</h1>
+          <p className="text-xs text-muted">{plural(data.pending.length, 'question')} waiting · {data.open_count} still open</p>
+        </div>
+        {data.open_count > 0 && <ConfirmBtn variant="ghost" onConfirm={lockAll} confirmText="Lock everything?">Lock all now</ConfirmBtn>}
+      </div>
+      {msg && <p className="text-sm text-gold">{msg}</p>}
+
+      {data.pending.length === 0 && (
+        <p className="text-center text-muted py-10 font-display italic">
+          {data.open_count ? 'Nothing locked yet. Questions land here once picks lock.' : 'All caught up.'}
+        </p>
+      )}
+      {data.pending.map((q) => <ResolveCard key={q.id} q={q} tz={event.timezone} onDone={refresh} />)}
+
+      {data.resolved.length > 0 && (
+        <div className="pt-4">
+          <Btn variant="dark" className="w-full" onClick={() => setShowResolved(!showResolved)}>
+            {showResolved ? 'Hide' : 'Show'} settled questions ({data.resolved.length})
+          </Btn>
+          {showResolved && <div className="space-y-3 mt-3">
+            {data.resolved.map((q) => <ResolveCard key={q.id} q={q} tz={event.timezone} onDone={refresh} />)}
+          </div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ResolveCard({ q, tz, onDone }: { q: QItem; tz: string; onDone: () => void }) {
+  const resolved = q.status === 'resolved';
+  const [sel, setSel] = useState<string | null>(resolved ? q.correct_option_id : q.suggested_option_id);
+  const [num, setNum] = useState(q.numeric_actual != null ? String(q.numeric_actual) : '');
+  const [open, setOpen] = useState(!resolved);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const totalPicks = q.options.reduce((s, o) => s + o.locked_count, 0);
+  useEffect(() => {
+    if (!resolved && !sel && q.suggested_option_id) setSel(q.suggested_option_id);
+  }, [q.suggested_option_id, resolved, sel]);
+
+  async function act(path: string, json: unknown = {}) {
+    setBusy(true); setErr('');
+    try { await api(`/api/admin/questions/${q.id}/${path}`, { json }); onDone(); }
+    catch (e) { setErr(errText(e)); }
+    finally { setBusy(false); }
+  }
+
+  const correct = q.options.find((o) => o.id === q.correct_option_id);
+
+  return (
+    <div className={cx('rounded-lg border p-4 space-y-3', resolved ? 'bg-ink-2 border-ivory/10' : 'bg-ink-2 border-gold/50')}>
+      <div className="flex gap-2">
+        <div className="flex-1">
+          <div className="text-[11px] uppercase tracking-widest text-muted">{q.category}{q.weight > 1 && ` · ${q.weight}×`}</div>
+          <p className="font-semibold leading-snug">{q.prompt}</p>
+        </div>
+        {q.report_total > 0 && !resolved && <span className="self-start text-xs font-bold bg-gold text-ink rounded-full px-2 py-1">{q.report_total} report{q.report_total > 1 ? 's' : ''}</span>}
+      </div>
+
+      {resolved && !open && (
+        <div className="flex items-center gap-3">
+          <p className="flex-1 text-sm">
+            Settled: <b className="text-gold">{q.type === 'numeric' ? `${q.numeric_actual} min` : correct?.label}</b>
+            {q.resolved_at && <span className="text-muted"> at {fmtTime(q.resolved_at, tz)}</span>}
+          </p>
+          <Btn variant="ghost" onClick={() => setOpen(true)}>Change</Btn>
+        </div>
+      )}
+
+      {open && (q.type === 'numeric' ? (
+        <div className="flex gap-2 items-center">
+          <input inputMode="decimal" value={num} onChange={(e) => setNum(e.target.value.replace(/[^0-9.]/g, ''))}
+            placeholder="Actual minutes" className="w-40 min-h-12 rounded-md bg-ivory text-ink px-3 text-xl font-bold" />
+          <Btn disabled={busy || !num} onClick={() => act('resolve', { numeric_actual: Number(num) })}>Set tiebreaker</Btn>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-2">
+            {q.options.map((o) => (
+              <button key={o.id} onClick={() => setSel(o.id)}
+                className={cx('min-h-12 rounded-md px-3 border-2 flex items-center gap-2 text-left',
+                  sel === o.id ? 'border-gold bg-oxblood' : 'border-ivory/15 bg-ink-3')}>
+                <span className="flex-1 font-semibold">{sel === o.id ? '● ' : ''}{o.label}</span>
+                <span className="text-xs text-muted">{o.locked_count}/{totalPicks} picked · pays {o.locked_points ?? '–'}</span>
+                <span className={cx('text-sm font-bold w-14 text-right', o.reports ? 'text-gold' : 'text-muted')}>{o.reports} saw</span>
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Btn className="col-span-2 text-lg" disabled={busy || !sel} onClick={() => act('resolve', { option_id: sel })}>
+              {resolved ? 'Save new answer' : 'Confirm'}{sel && `: ${q.options.find((o) => o.id === sel)?.label}`}
+            </Btn>
+            {!resolved && q.report_total > 0 && (
+              <ConfirmBtn disabled={busy} onConfirm={() => act('reject-reports')} confirmText="Clear all reports?">Reject reports</ConfirmBtn>
+            )}
+            {!resolved && <ConfirmBtn disabled={busy} onConfirm={() => act('void')} confirmText="Void: nobody scores">Void</ConfirmBtn>}
+            {resolved && <Btn variant="dark" onClick={() => setOpen(false)}>Cancel</Btn>}
+          </div>
+        </>
+      ))}
+      {err && <p className="text-sm text-red-300">{err}</p>}
+    </div>
+  );
+}

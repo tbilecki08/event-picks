@@ -1,0 +1,128 @@
+import { Link, NavLink } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { cx, money } from './lib';
+
+export interface PublicEvent {
+  couple_names: string;
+  wedding_date: string | null;
+  timezone: string;
+  buy_in_cents: number;
+  payment_note: string;
+  payout_mode: 'winner_takes_all' | 'split_ties' | 'top3';
+  payout_split: number[];
+  prize_paid_only: boolean;
+  lock_at: string | null;
+  tiebreaker_question_id: string | null;
+}
+
+export interface LeaderRow {
+  guest_id: string; name: string; points: number; correct: number;
+  rank: number; rank_label: string; tied: boolean; eligible: boolean;
+}
+
+export interface Board {
+  event: PublicEvent;
+  now: string;
+  tiebreaker_actual: number | null;
+  guests: number;
+  paid_guests: number;
+  pot_cents: number;
+  payout: { mode: string; pot_cents: number; provisional: boolean; winners: { guest_id: string; name: string; place: number; amount_cents: number }[] };
+  leaderboard: LeaderRow[];
+  feed: FeedItem[];
+  recent: FeedItem[];
+}
+
+export interface FeedItem {
+  id: string; category: string; prompt: string; type: string; status: string; weight: number;
+  resolved_at: string | null; correct_option_id: string | null; correct_label: string | null;
+  correct_points: number | null; correct_share: number | null; numeric_actual: number | null;
+}
+
+export function Chip({ value, size = 40, className }: { value: ReactNode; size?: number; className?: string }) {
+  return (
+    <span className={cx('chip', className)} style={{ width: size, height: size, fontSize: size * 0.32 }}>
+      {value}
+    </span>
+  );
+}
+
+export function Btn({
+  children, onClick, variant = 'gold', className, disabled, type = 'button',
+}: {
+  children: ReactNode; onClick?: () => void; variant?: 'gold' | 'ghost' | 'red' | 'dark';
+  className?: string; disabled?: boolean; type?: 'button' | 'submit';
+}) {
+  const styles = {
+    gold: 'bg-gold text-ink hover:bg-gold-2',
+    ghost: 'border border-gold/60 text-gold hover:bg-gold/10',
+    red: 'bg-oxblood text-ivory border border-gold/40 hover:bg-oxblood-2',
+    dark: 'bg-ink-3 text-ivory border border-ivory/15 hover:border-gold/60',
+  }[variant];
+  return (
+    <button
+      type={type}
+      disabled={disabled}
+      onClick={onClick}
+      className={cx('min-h-12 px-4 rounded-md font-semibold transition disabled:opacity-40 active:scale-[.98]', styles, className)}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="text-center">
+      <h1 className="font-display text-3xl font-black text-gold tracking-wide">{children}</h1>
+      {sub && <p className="mt-1 text-sm text-muted italic font-display">{sub}</p>}
+    </div>
+  );
+}
+
+export function InfoBanner({ event, pot }: { event: PublicEvent; pot: number }) {
+  return (
+    <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm flex items-center gap-3">
+      <Chip value="$" size={34} />
+      <div className="flex-1 leading-snug">
+        <div>
+          Buy-in <b className="text-gold">{money(event.buy_in_cents)}</b>
+          {event.payment_note && <> · {event.payment_note}</>}
+        </div>
+        <div className="text-muted text-xs">Pay outside the app. An admin ticks you off when it lands.</div>
+      </div>
+      <div className="text-right">
+        <div className="text-[10px] uppercase tracking-widest text-muted">Pot</div>
+        <div className="font-display text-xl font-bold text-gold">{money(pot)}</div>
+      </div>
+    </div>
+  );
+}
+
+export function GuestNav() {
+  const item = ({ isActive }: { isActive: boolean }) =>
+    cx('flex-1 min-h-14 grid place-items-center text-sm font-semibold tracking-wide uppercase',
+      isActive ? 'text-gold' : 'text-muted');
+  return (
+    <nav className="no-print fixed bottom-0 inset-x-0 z-20 bg-ink/95 backdrop-blur border-t border-gold/40 flex pb-[env(safe-area-inset-bottom)]">
+      <NavLink to="/play" className={item}>♠ My Picks</NavLink>
+      <NavLink to="/live" className={item}>♦ Live Board</NavLink>
+    </nav>
+  );
+}
+
+export function Loading({ label = 'Shuffling the deck…' }: { label?: string }) {
+  return <div className="p-10 text-center text-muted font-display italic">{label}</div>;
+}
+
+export function NotJoined() {
+  return (
+    <div className="p-8 text-center space-y-4">
+      <p className="font-display text-xl">You haven't taken a seat at the table yet.</p>
+      <Link to="/" className="inline-block"><Btn>Join the game</Btn></Link>
+    </div>
+  );
+}
+
+export const modeLabel = (m: string) =>
+  m === 'split_ties' ? 'Ties for first split the pot' : m === 'top3' ? 'Top 3 get paid' : 'Winner takes all';

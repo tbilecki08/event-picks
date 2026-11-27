@@ -1,0 +1,331 @@
+// Acceptance tests from the handoff doc, run against real Postgres (PGlite)
+// with the same SQL files deployed to Supabase.
+import { describe, it, expect, beforeAll } from 'vitest';
+import { PGlite } from '@electric-sql/pglite';
+import fs from 'node:fs';
+import { createApp, clearBoardCache, type Db } from '../worker/app';
+import { rankRows, computePayout } from '../worker/logic';
+
+let pg: PGlite;
+let db: Db;
+const app = createApp((env: any) => env.__db);
+const env = () => ({ ADMIN_PASSCODE: 'letmein', SESSION_SECRET: 'test-secret', __db: db });
+let adminCookie = '';
+
+async function req(path: string, init: RequestInit & { token?: string; admin?: boolean; json?: unknown } = {}) {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (init.token) headers['x-guest-token'] = init.token;
+  if (init.admin) headers.cookie = adminCookie;
+  const res = await app.request(path, {
+    method: init.method ?? (init.json ? 'POST' : 'GET'),
+    headers,
+    body: init.json ? JSON.stringify(init.json) : undefined,
+  }, env());
+  const text = await res.text();
+  let data: any = text;
+  try { data = JSON.parse(text); } catch {}
+  return { status: res.status, data, headers: res.headers };
+}
+
+async function join(name: string) {
+  const r = await req('/api/join', { json: { name } });
+  return r.data.token as string;
+}
+
+async function resetDb() {
+  pg = new PGlite();
+  await pg.exec(fs.readFileSync('supabase/001_schema.sql', 'utf8'));
+  await pg.exec(fs.readFileSync('supabase/002_seed.sql', 'utf8'));
+  db = { q: async (t, p = []) => (await pg.query(t, p as any[])).rows as any };
+  clearBoardCache();
+}
+
+async function questions(token: string) {
+  clearBoardCache();
+  return (await req('/api/questions', { token })).data.questions as any[];
+}
+const board = async () => { clearBoardCache(); return (await req('/api/board')).data; };
+
+beforeAll(async () => {
+  await resetDb();
+  const r = await req('/api/admin/login', { json: { passcode: 'letmein' } });
+  expect(r.status).toBe(200);
+  adminCookie = r.headers.get('set-cookie')!.split(';')[0];
+});
+
+describe('join', () => {
+  it('saves a name and offers resume for duplicates (case-insensitive)', async () => {
+    const t = await join('  Mike   Smith ');
+    expect(t).toBeTruthy();
+    const me = await req('/api/me', { token: t });
+    expect(me.data.guest.name).toBe('Mike Smith');
+    const dup = await req('/api/join', { json: { name: 'mike smith' } });
+    expect(dup.data).toEqual({ exists: true, name: 'Mike Smith' });
+    const resumed = await req('/api/join', { json: { name: 'MIKE SMITH', resume: true } });
+    expect(resumed.data.guest.id).toBe(me.data.guest.id);
+    // both phones stay signed in
+    expect((await req('/api/me', { token: t })).status).toBe(200);
+    expect((await req('/api/me', { token: resumed.data.token })).status).toBe(200);
+  });
+  it('rejects bad names and bad tokens', async () => {
+    expect((await req('/api/join', { json: { name: '   ' } })).status).toBe(400);
+    expect((await req('/api/me', { token: 'nope' })).status).toBe(401);
+  });
+});
+
+describe('admin auth', () => {
+  it('rejects wrong passcodes and unauthenticated admin calls', async () => {
+    expect((await req('/api/admin/login', { json: { passcode: 'wrong' } })).status).toBe(401);
+    expect((await req('/api/admin/queue')).status).toBe(401);
+    expect((await req('/api/admin/queue', { admin: true })).status).toBe(200);
+  });
+});
+
+describe('picks, locking, privacy, odds, scoring', () => {
+  let tokens: string[] = [];
+  let q1: any; // yes/no
+  let q3: any; // 3-option
+
+  it('autosaves and allows changes until lock', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    tokens = [];
+    for (let i = 0; i < 130; i++) tokens.push(await join(`Guest ${i}`));
+    const qs = await questions(tokens[0]);
+    expect(qs).toHaveLength(41);
+    q1 = qs[0];
+    q3 = qs[2];
+    expect((await req(`/api/picks/${q1.id}`, { method: 'PUT', token: tokens[0], json: { option_id: q1.options[1].id } })).status).toBe(200);
+    expect((await req(`/api/picks/${q1.id}`, { method: 'PUT', token: tokens[0], json: { option_id: q1.options[0].id } })).status).toBe(200);
+    const after = await questions(tokens[0]);
+    expect(after[0].my_pick.option_id).toBe(q1.options[0].id);
+    // an option from another question is rejected
+    expect((await req(`/api/picks/${q1.id}`, { method: 'PUT', token: tokens[0], json: { option_id: q3.options[0].id } })).status).toBe(400);
+  });
+
+  it('hides everyone else\'s picks, counts and payouts before lock', async () => {
+    // Example A split: 104 Yes / 26 No
+    for (let i = 0; i < 130; i++) {
+      await req(`/api/picks/${q1.id}`, { method: 'PUT', token: tokens[i], json: { option_id: q1.options[i < 104 ? 0 : 1].id } });
+    }
+    const qs = await questions(tokens[5]);
+    const open = qs[0];
+    expect(open.status).toBe('open');
+    expect(open.total_picks).toBeNull();
+    for (const o of open.options) expect(Object.keys(o).sort()).toEqual(['id', 'label']);
+    const b = await board();
+    expect(JSON.stringify(b)).not.toContain(q1.options[0].id); // no option-level data for open questions
+    const fq = b.feed.find((f: any) => f.id === q1.id);
+    expect(fq.correct_points).toBeNull();
+  });
+
+  it('locks via global lock time, rejects late picks, freezes odds (example A)', async () => {
+    await db.q(`update events set lock_at = now() - interval '1 minute'`);
+    const late = await req(`/api/picks/${q1.id}`, { method: 'PUT', token: tokens[0], json: { option_id: q1.options[1].id } });
+    expect(late.status).toBe(409);
+    const qs = await questions(tokens[0]);
+    const locked = qs[0];
+    expect(locked.status).toBe('locked');
+    expect(locked.options.map((o: any) => [o.count, o.points])).toEqual([[104, 13], [26, 49]]);
+    expect(locked.options[0].share).toBeCloseTo(0.8, 5);
+    // every question locked by the global time
+    expect(qs.every((q) => q.status === 'locked')).toBe(true);
+  });
+
+  it('example B: 4 options split 60/40/20/10 pays 22/33/64/100', async () => {
+    const q19 = (await questions(tokens[0]))[18];
+    await req(`/api/admin/questions/${q19.id}/reopen`, { admin: true, json: { minutes: 10 } });
+    const split = [60, 40, 20, 10];
+    let g = 0;
+    for (let opt = 0; opt < 4; opt++) for (let n = 0; n < split[opt]; n++) {
+      const r = await req(`/api/picks/${q19.id}`, { method: 'PUT', token: tokens[g++], json: { option_id: q19.options[opt].id } });
+      expect(r.status).toBe(200);
+    }
+    await req(`/api/admin/questions/${q19.id}/lock`, { admin: true, json: {} });
+    const after = (await questions(tokens[0]))[18];
+    expect(after.options.map((o: any) => o.points)).toEqual([22, 33, 64, 100]);
+  });
+
+  it('resolves, re-resolves and voids with scores recomputed from snapshots', async () => {
+    const q1yes = q1.options[0].id, q1no = q1.options[1].id;
+    expect((await req(`/api/admin/questions/${q1.id}/resolve`, { admin: true, json: { option_id: q1yes } })).status).toBe(200);
+    let b = await board();
+    const row = (name: string) => b.leaderboard.find((r: any) => r.name === name);
+    expect(row('Guest 0').points).toBe(13);
+    expect(row('Guest 120').points).toBe(0); // picked No
+    expect(b.feed.find((f: any) => f.id === q1.id).correct_points).toBe(13);
+    // re-resolve to No: No pickers now get 49, Yes pickers 0
+    await req(`/api/admin/questions/${q1.id}/resolve`, { admin: true, json: { option_id: q1no } });
+    b = await board();
+    expect(row('Guest 0').points).toBe(0);
+    expect(row('Guest 120').points).toBe(49);
+    expect(row('Guest 120').correct).toBe(1);
+    void q1yes;
+  });
+});
+
+describe('scoring details', () => {
+  it('re-resolve recomputes, void removes, wrong picks score 0', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    const a = await join('Ann'), b = await join('Bob'), c = await join('Cat');
+    const qs = await questions(a);
+    const q = qs[0];
+    await req(`/api/picks/${q.id}`, { method: 'PUT', token: a, json: { option_id: q.options[0].id } });
+    await req(`/api/picks/${q.id}`, { method: 'PUT', token: b, json: { option_id: q.options[0].id } });
+    await req(`/api/picks/${q.id}`, { method: 'PUT', token: c, json: { option_id: q.options[1].id } });
+    // resolving an open question locks it first
+    await req(`/api/admin/questions/${q.id}/resolve`, { admin: true, json: { option_id: q.options[0].id } });
+    // p(yes) = 3/5 -> 10/0.6=16.7 -> 17 ; p(no) = 2/5 -> 25
+    let bd = await board();
+    const pts = (n: string) => bd.leaderboard.find((r: any) => r.name === n).points;
+    expect([pts('Ann'), pts('Bob'), pts('Cat')]).toEqual([17, 17, 0]);
+    await req(`/api/admin/questions/${q.id}/resolve`, { admin: true, json: { option_id: q.options[1].id } });
+    bd = await board();
+    expect([pts('Ann'), pts('Bob'), pts('Cat')]).toEqual([0, 0, 25]);
+    await req(`/api/admin/questions/${q.id}/void`, { admin: true, json: {} });
+    bd = await board();
+    expect([pts('Ann'), pts('Bob'), pts('Cat')]).toEqual([0, 0, 0]);
+    // reopen after void then lock again recomputes a fresh snapshot
+    await req(`/api/admin/questions/${q.id}/reopen`, { admin: true, json: { minutes: 5 } });
+    const re = (await questions(a))[0];
+    expect(re.status).toBe('open');
+    expect(re.options[0].points).toBeUndefined();
+  });
+
+  it('weight and fixed-odds override', async () => {
+    const a = await join('Dee');
+    const qs = await questions(a);
+    const q = qs[1];
+    await req(`/api/admin/questions/${q.id}`, { method: 'PUT', admin: true, json: { weight: 2, odds_override: 3 } });
+    await req(`/api/admin/questions/${q.id}/lock`, { admin: true, json: {} });
+    const after = (await questions(a))[1];
+    expect(after.options.map((o: any) => o.points)).toEqual([60, 60]);
+    // weight frozen after lock
+    await req(`/api/admin/questions/${q.id}`, { method: 'PUT', admin: true, json: { weight: 5 } });
+    const [row] = await db.q(`select weight from questions where id = $1`, [q.id]);
+    expect(Number(row.weight)).toBe(2);
+  });
+
+  it('reports feed the results queue but never score', async () => {
+    const t1 = await join('Eve'), t2 = await join('Fin'), t3 = await join('Gus');
+    const qs = await questions(t1);
+    const q = qs[2]; // 3 options, still open
+    expect((await req(`/api/reports/${q.id}`, { method: 'PUT', token: t1, json: { option_id: q.options[1].id } })).status).toBe(409);
+    await req(`/api/admin/questions/${q.id}/lock`, { admin: true, json: {} });
+    await req(`/api/reports/${q.id}`, { method: 'PUT', token: t1, json: { option_id: q.options[1].id } });
+    await req(`/api/reports/${q.id}`, { method: 'PUT', token: t2, json: { option_id: q.options[1].id } });
+    await req(`/api/reports/${q.id}`, { method: 'PUT', token: t3, json: { option_id: q.options[0].id } });
+    await req(`/api/reports/${q.id}`, { method: 'PUT', token: t3, json: { option_id: q.options[1].id } }); // edit
+    const queue = (await req('/api/admin/queue', { admin: true })).data;
+    const item = queue.pending.find((p: any) => p.id === q.id);
+    expect(item.report_total).toBe(3);
+    expect(item.suggested_option_id).toBe(q.options[1].id);
+    const bd = await board();
+    expect(bd.feed.find((f: any) => f.id === q.id).status).toBe('locked');
+    await req(`/api/admin/questions/${q.id}/reject-reports`, { admin: true, json: {} });
+    const q2 = (await req('/api/admin/queue', { admin: true })).data.pending.find((p: any) => p.id === q.id);
+    expect(q2.report_total).toBe(0);
+  });
+});
+
+describe('tiebreaker ranking', () => {
+  const mk = (name: string, points: number, tb: number | null, at = 0) => ({
+    guest_id: name, name, paid: true, joined_at: new Date(0), points, correct: 0,
+    tb_value: tb, tb_at: tb == null ? null : new Date(1000 + at),
+  });
+  it('shows T-n until the actual number is entered', () => {
+    const r = rankRows([mk('A', 50, 20), mk('B', 50, 25), mk('C', 10, 1)], null, true, null);
+    expect(r.map((x) => x.rank_label)).toEqual(['T-1', 'T-1', '3']);
+  });
+  it('under beats over, closest wins, earlier submission, skipped last', () => {
+    const rows = [
+      mk('Over1', 50, 23), mk('Under3', 50, 19), mk('Exact', 50, 22), mk('Skip', 50, null),
+      mk('Under1', 50, 21, 5), mk('Under1early', 50, 21, 1), mk('Over5', 50, 27), mk('Low', 5, 22),
+    ];
+    const r = rankRows(rows, 22, true, null);
+    expect(r.map((x) => x.name)).toEqual(['Exact', 'Under1early', 'Under1', 'Under3', 'Over1', 'Over5', 'Skip', 'Low']);
+    expect(r.map((x) => x.rank_label)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
+  });
+  it('end to end through the API', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    const a = await join('Al'), b = await join('Bo'), c = await join('Cy');
+    const qs = await questions(a);
+    const tb = qs.find((q) => q.type === 'numeric');
+    expect(qs[qs.length - 1].id).toBe(tb.id);
+    await req(`/api/picks/${tb.id}`, { method: 'PUT', token: a, json: { numeric_value: 25 } }); // over by 3
+    await req(`/api/picks/${tb.id}`, { method: 'PUT', token: b, json: { numeric_value: 18 } }); // under by 4
+    let bd = await board();
+    expect(bd.leaderboard.map((r: any) => r.rank_label)).toEqual(['T-1', 'T-1', 'T-1']);
+    await req(`/api/admin/questions/${tb.id}/resolve`, { admin: true, json: { numeric_actual: 22 } });
+    bd = await board();
+    expect(bd.leaderboard.map((r: any) => r.name)).toEqual(['Bo', 'Al', 'Cy']);
+    expect(bd.tiebreaker_actual).toBe(22);
+  });
+});
+
+describe('payout modes', () => {
+  const mk = (name: string, points: number, paid = true, joined = 0) => ({
+    guest_id: name, name, paid, joined_at: new Date(joined), points, correct: 0, tb_value: null, tb_at: null,
+  });
+  const rows = [mk('A', 90), mk('B', 90), mk('C', 70), mk('D', 60), mk('E', 99, false), mk('F', 95, true, 5000)];
+  const ranked = rankRows(rows, null, true, new Date(1000)); // F joined after lock
+  it('only paid guests who joined before lock are eligible; pot counts all paid', () => {
+    expect(ranked.filter((r) => r.eligible).map((r) => r.name)).toEqual(['A', 'B', 'C', 'D']);
+    const p = computePayout(ranked, { mode: 'winner_takes_all', buyInCents: 2000, split: [60, 30, 10], tiebreakerKnown: true });
+    expect(p.pot_cents).toBe(5 * 2000);
+  });
+  it('winner_takes_all', () => {
+    const p = computePayout(ranked, { mode: 'winner_takes_all', buyInCents: 2000, split: [60, 30, 10], tiebreakerKnown: false });
+    expect(p.winners).toEqual([{ guest_id: 'A', name: 'A', place: 1, amount_cents: 10000 }]);
+    expect(p.provisional).toBe(true); // A and B tied, tiebreaker not in
+  });
+  it('split_ties', () => {
+    const p = computePayout(ranked, { mode: 'split_ties', buyInCents: 2000, split: [60, 30, 10], tiebreakerKnown: false });
+    expect(p.winners.map((w) => [w.name, w.amount_cents])).toEqual([['A', 5000], ['B', 5000]]);
+  });
+  it('top3 with odd cents', () => {
+    const p = computePayout(ranked, { mode: 'top3', buyInCents: 1999, split: [60, 30, 10], tiebreakerKnown: true });
+    expect(p.winners.map((w) => [w.name, w.amount_cents])).toEqual([['A', 5998], ['B', 2998], ['C', 999]]);
+    expect(p.winners.reduce((s, w) => s + w.amount_cents, 0)).toBe(5 * 1999);
+  });
+});
+
+describe('scale and reset', () => {
+  it('130 guests x 41 questions: board builds quickly', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    const [e] = await db.q(`select id from events`);
+    await db.q(`insert into guests (event_id, name, name_key, paid)
+                select $1, 'Fake ' || i, 'fake ' || i, i % 2 = 0 from generate_series(1, 130) i`, [e.id]);
+    await db.q(`insert into picks (guest_id, question_id, option_id, numeric_value)
+                select g.id, q.id,
+                       (select o.id from options o where o.question_id = q.id order by random() limit 1),
+                       case when q.type = 'numeric' then 10 + floor(random() * 30) end
+                  from guests g cross join questions q`);
+    await req('/api/admin/lock-all', { admin: true, json: {} });
+    const qs = (await req('/api/admin/questions', { admin: true })).data.questions;
+    for (const q of qs.slice(0, 30)) {
+      if (q.type !== 'numeric') await req(`/api/admin/questions/${q.id}/resolve`, { admin: true, json: { option_id: q.options[0].id } });
+    }
+    const t0 = performance.now();
+    const bd = await board();
+    const ms = performance.now() - t0;
+    expect(bd.leaderboard).toHaveLength(130);
+    expect(bd.pot_cents).toBe(65 * 2000);
+    expect(ms).toBeLessThan(1000);
+    console.log(`board with 130 guests built in ${ms.toFixed(0)}ms (in-process Postgres)`);
+    const csv = await req('/api/admin/export/standings.csv', { admin: true });
+    expect(csv.data.split('\n')).toHaveLength(131);
+  });
+  it('reset clears guests but keeps questions', async () => {
+    const r = await req('/api/admin/reset', { admin: true, json: { confirm: 'RESET' } });
+    expect(r.data.guests_removed).toBe(130);
+    const qs = (await req('/api/admin/questions', { admin: true })).data.questions;
+    expect(qs).toHaveLength(41);
+    expect(qs.every((q: any) => q.status === 'open')).toBe(true);
+    const log = (await req('/api/admin/audit', { admin: true })).data.log;
+    expect(log[0].action).toBe('reset_event_data');
+  });
+});

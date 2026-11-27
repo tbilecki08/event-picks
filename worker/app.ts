@@ -1,0 +1,985 @@
+import { Hono, type Context } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import {
+  rankRows, computePayout, normalizeName, nameKey, toCsv,
+  type BoardRow, type PayoutMode,
+} from './logic';
+
+// ---------------------------------------------------------------- types
+export interface Db {
+  q<T = any>(text: string, params?: unknown[]): Promise<T[]>;
+}
+
+export interface Env {
+  DATABASE_URL?: string;
+  ADMIN_PASSCODE?: string;
+  SESSION_SECRET?: string;
+  EVENT_SLUG?: string;
+  ASSETS?: { fetch: (r: Request) => Promise<Response> };
+  HYPERDRIVE?: { connectionString: string };
+}
+
+export interface EventRow {
+  id: string;
+  slug: string;
+  couple_names: string;
+  wedding_date: string | Date | null;
+  timezone: string;
+  buy_in_cents: number;
+  payment_note: string;
+  payout_mode: PayoutMode;
+  payout_split: number[];
+  prize_paid_only: boolean;
+  lock_at: string | Date | null;
+  tiebreaker_question_id: string | null;
+}
+
+type Vars = { db: Db; event: EventRow; guest?: { id: string; name: string } };
+type C = Context<{ Bindings: Env; Variables: Vars }>;
+
+const GUEST_COOKIE = 'pb_guest';
+const ADMIN_COOKIE = 'pb_admin';
+const QUESTION_TYPES = ['yes_no', 'over_under', 'multiple_choice', 'numeric'] as const;
+
+// ---------------------------------------------------------------- crypto helpers
+const enc = new TextEncoder();
+const hex = (buf: ArrayBuffer) =>
+  [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+export async function sha256(s: string) {
+  return hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+}
+async function hmac(secret: string, msg: string) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(msg)));
+}
+function randomToken() {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+async function sessionSecret(env: Env) {
+  return env.SESSION_SECRET || (await sha256('pb-session:' + (env.ADMIN_PASSCODE ?? '')));
+}
+function safeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+
+// ---------------------------------------------------------------- small helpers
+const isUuid = (s: unknown): s is string =>
+  typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+const ip = (c: C) => c.req.header('cf-connecting-ip') ?? 'local';
+const secureCookies = (c: C) => new URL(c.req.url).protocol === 'https:';
+
+async function body(c: C): Promise<any> {
+  try { return await c.req.json(); } catch { return {}; }
+}
+
+/** Returns true if this key is over its limit (and records the hit when not). */
+async function rateLimited(db: Db, key: string, max: number, windowSec: number, record = true) {
+  const [{ n }] = await db.q<{ n: number }>(
+    `select count(*)::int as n from rate_hits where key = $1 and created_at > now() - make_interval(secs => $2)`,
+    [key, windowSec],
+  );
+  if (n >= max) return true;
+  if (record) await db.q(`insert into rate_hits (key) values ($1)`, [key]);
+  return false;
+}
+
+async function audit(db: Db, eventId: string, action: string, detail: Record<string, unknown> = {}) {
+  await db.q(`insert into audit_log (event_id, action, detail) values ($1, $2, $3::jsonb)`, [
+    eventId, action, JSON.stringify(detail),
+  ]);
+}
+
+async function loadEvent(db: Db, slug: string): Promise<EventRow | null> {
+  const [e] = await db.q<EventRow>(`select * from events where slug = $1`, [slug]);
+  if (!e) return null;
+  e.buy_in_cents = Number(e.buy_in_cents);
+  if (e.wedding_date instanceof Date) e.wedding_date = e.wedding_date.toISOString().slice(0, 10);
+  e.payout_split = Array.isArray(e.payout_split) ? e.payout_split.map(Number) : [60, 30, 10];
+  return e;
+}
+
+async function materialize(db: Db, eventId: string) {
+  await db.q(`select materialize_locks($1)`, [eventId]);
+}
+
+function publicEvent(e: EventRow) {
+  return {
+    couple_names: e.couple_names,
+    wedding_date: e.wedding_date,
+    timezone: e.timezone,
+    buy_in_cents: e.buy_in_cents,
+    payment_note: e.payment_note,
+    payout_mode: e.payout_mode,
+    payout_split: e.payout_split,
+    prize_paid_only: e.prize_paid_only,
+    lock_at: e.lock_at,
+    tiebreaker_question_id: e.tiebreaker_question_id,
+  };
+}
+
+// ---------------------------------------------------------------- board (shared by /live and /tv)
+async function buildBoard(db: Db, e: EventRow) {
+  await materialize(db, e.id);
+  const [rows, qs, opts] = await Promise.all([
+    db.q<BoardRow>(`select * from leaderboard($1)`, [e.id]),
+    db.q(
+      `select id, category, prompt, type, sort, weight, status, locks_at, locked_at, resolved_at,
+              correct_option_id, numeric_actual
+         from questions where event_id = $1 and status <> 'draft' order by sort, created_at`,
+      [e.id],
+    ),
+    db.q(
+      `select o.id, o.question_id, o.label, o.sort, o.locked_count, o.locked_points
+         from options o join questions q on q.id = o.question_id
+        where q.event_id = $1 and q.status <> 'draft' order by o.sort`,
+      [e.id],
+    ),
+  ]);
+  const tbq = qs.find((q: any) => q.id === e.tiebreaker_question_id);
+  const actual = tbq && tbq.status === 'resolved' && tbq.numeric_actual != null ? Number(tbq.numeric_actual) : null;
+  const ranked = rankRows(rows, actual, e.prize_paid_only, e.lock_at);
+  const payout = computePayout(ranked, {
+    mode: e.payout_mode,
+    buyInCents: e.buy_in_cents,
+    split: e.payout_split,
+    tiebreakerKnown: actual != null,
+  });
+  const byQ = new Map<string, any[]>();
+  for (const o of opts) {
+    if (!byQ.has(o.question_id)) byQ.set(o.question_id, []);
+    byQ.get(o.question_id)!.push(o);
+  }
+  const feed = qs.map((q: any) => {
+    const os = byQ.get(q.id) ?? [];
+    const correct = os.find((o) => o.id === q.correct_option_id);
+    const total = os.reduce((s, o) => s + Number(o.locked_count ?? 0), 0);
+    return {
+      id: q.id,
+      category: q.category,
+      prompt: q.prompt,
+      type: q.type,
+      status: q.status,
+      weight: Number(q.weight),
+      resolved_at: q.resolved_at,
+      correct_option_id: q.status === 'resolved' ? q.correct_option_id : null,
+      correct_label: q.status === 'resolved' ? correct?.label ?? null : null,
+      correct_points: q.status === 'resolved' ? correct?.locked_points ?? null : null,
+      correct_share: q.status === 'resolved' && correct && total ? Number(correct.locked_count) / total : null,
+      numeric_actual: q.status === 'resolved' && q.type === 'numeric' ? Number(q.numeric_actual) : null,
+    };
+  });
+  const recent = feed
+    .filter((f) => f.status === 'resolved' && f.type !== 'numeric')
+    .sort((a, b) => new Date(b.resolved_at).getTime() - new Date(a.resolved_at).getTime())
+    .slice(0, 6);
+  return {
+    event: publicEvent(e),
+    now: new Date().toISOString(),
+    tiebreaker_actual: actual,
+    guests: ranked.length,
+    paid_guests: ranked.filter((r) => r.paid).length,
+    pot_cents: payout.pot_cents,
+    payout,
+    leaderboard: ranked.map((r) => ({
+      guest_id: r.guest_id, name: r.name, points: r.points, correct: r.correct,
+      rank: r.rank, rank_label: r.rank_label, tied: r.tied, eligible: r.eligible,
+    })),
+    feed,
+    recent,
+  };
+}
+
+// Short in-memory cache so 130 phones polling the board don't each hit the database.
+let boardCache: { key: string; at: number; data: unknown } | null = null;
+export function clearBoardCache() { boardCache = null; }
+
+// ---------------------------------------------------------------- app
+export function createApp(getDb: (env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) => Db) {
+  const app = new Hono<{ Bindings: Env; Variables: Vars }>();
+
+  app.onError((err, c) => {
+    console.error(err);
+    return c.json({ error: 'server_error' }, 500);
+  });
+
+  app.use('/api/*', async (c, next) => {
+    const exec = (() => { try { return c.executionCtx; } catch { return { waitUntil() {} }; } })();
+    const db = getDb(c.env, exec as any);
+    const event = await loadEvent(db, c.env.EVENT_SLUG || 'christie-jonathan');
+    if (!event) return c.json({ error: 'event_not_found' }, 500);
+    c.set('db', db);
+    c.set('event', event);
+    c.header('Cache-Control', 'no-store');
+    await next();
+  });
+
+  // ---------------- guest auth
+  async function currentGuest(c: C) {
+    const token = c.req.header('x-guest-token') || getCookie(c, GUEST_COOKIE);
+    if (!token || token.length > 200) return null;
+    const [g] = await c.var.db.q<{ id: string; name: string }>(
+      `select g.id, g.name from guest_sessions s join guests g on g.id = s.guest_id
+        where s.token_hash = $1 and g.event_id = $2`,
+      [await sha256(token), c.var.event.id],
+    );
+    return g ?? null;
+  }
+  const requireGuest = async (c: C, next: () => Promise<void>) => {
+    const g = await currentGuest(c);
+    if (!g) return c.json({ error: 'not_joined' }, 401);
+    c.set('guest', g);
+    await next();
+  };
+
+  // ---------------- admin auth
+  async function isAdmin(c: C) {
+    const v = getCookie(c, ADMIN_COOKIE);
+    if (!v) return false;
+    const [exp, sig] = v.split('.');
+    if (!exp || !sig || Number(exp) < Date.now()) return false;
+    const want = await hmac(await sessionSecret(c.env), `admin.${exp}`);
+    return safeEqual(sig, want);
+  }
+  const requireAdmin = async (c: C, next: () => Promise<void>) => {
+    if (!(await isAdmin(c))) return c.json({ error: 'admin_required' }, 401);
+    await next();
+  };
+
+  // ================================================================ public
+  app.get('/api/event', async (c) => {
+    const e = c.var.event;
+    const [{ paid, guests }] = await c.var.db.q(
+      `select count(*) filter (where paid)::int as paid, count(*)::int as guests from guests where event_id = $1`,
+      [e.id],
+    );
+    return c.json({ event: publicEvent(e), pot_cents: paid * e.buy_in_cents, guests, now: new Date().toISOString() });
+  });
+
+  app.get('/api/board', async (c) => {
+    const e = c.var.event;
+    const now = Date.now();
+    if (boardCache && boardCache.key === e.id && now - boardCache.at < 2500) return c.json(boardCache.data);
+    const data = await buildBoard(c.var.db, e);
+    boardCache = { key: e.id, at: now, data };
+    return c.json(data);
+  });
+
+  // ================================================================ guests
+  app.post('/api/join', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const b = await body(c);
+    const name = normalizeName(b.name);
+    if (!name) return c.json({ error: 'invalid_name' }, 400);
+    // Generous: a whole venue may share one IP address.
+    if (await rateLimited(db, `join:${ip(c)}`, 300, 600)) return c.json({ error: 'slow_down' }, 429);
+
+    let [g] = await db.q<{ id: string; name: string }>(
+      `select id, name from guests where event_id = $1 and name_key = $2`, [e.id, nameKey(name)],
+    );
+    if (g && !b.resume) return c.json({ exists: true, name: g.name });
+    if (!g) {
+      const ins = await db.q<{ id: string; name: string }>(
+        `insert into guests (event_id, name, name_key) values ($1, $2, $3)
+         on conflict (event_id, name_key) do nothing returning id, name`,
+        [e.id, name, nameKey(name)],
+      );
+      if (!ins[0]) return c.json({ exists: true, name });
+      g = ins[0];
+    }
+    const token = randomToken();
+    await db.q(`insert into guest_sessions (token_hash, guest_id) values ($1, $2)`, [await sha256(token), g.id]);
+    clearBoardCache();
+    setCookie(c, GUEST_COOKIE, token, {
+      httpOnly: true, secure: secureCookies(c), sameSite: 'Lax', path: '/', maxAge: 60 * 60 * 24 * 60,
+    });
+    return c.json({ guest: g, token });
+  });
+
+  app.get('/api/me', async (c) => {
+    const g = await currentGuest(c);
+    if (!g) return c.json({ error: 'not_joined' }, 401);
+    return c.json({ guest: g });
+  });
+
+  app.get('/api/questions', requireGuest, async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const g = c.var.guest!;
+    await materialize(db, e.id);
+    const [qs, opts, picks, reports] = await Promise.all([
+      db.q(
+        `select id, category, prompt, type, sort, weight, status, locks_at, correct_option_id, numeric_actual
+           from questions where event_id = $1 and status <> 'draft' order by sort, created_at`,
+        [e.id],
+      ),
+      db.q(
+        `select o.id, o.question_id, o.label, o.sort, o.locked_count, o.locked_points
+           from options o join questions q on q.id = o.question_id
+          where q.event_id = $1 and q.status <> 'draft' order by o.sort`,
+        [e.id],
+      ),
+      db.q(`select question_id, option_id, numeric_value, updated_at from picks where guest_id = $1`, [g.id]),
+      db.q(`select question_id, option_id from reports where guest_id = $1`, [g.id]),
+    ]);
+    const pickBy = new Map(picks.map((p: any) => [p.question_id, p]));
+    const repBy = new Map(reports.map((r: any) => [r.question_id, r.option_id]));
+    const optBy = new Map<string, any[]>();
+    for (const o of opts) {
+      if (!optBy.has(o.question_id)) optBy.set(o.question_id, []);
+      optBy.get(o.question_id)!.push(o);
+    }
+    const lockAt = e.lock_at ? new Date(e.lock_at).getTime() : null;
+    const questions = qs.map((q: any) => {
+      const open = q.status === 'open';
+      const os = optBy.get(q.id) ?? [];
+      const total = os.reduce((s, o) => s + Number(o.locked_count ?? 0), 0);
+      const p: any = pickBy.get(q.id);
+      const eff = q.locks_at ? new Date(q.locks_at).getTime() : lockAt;
+      return {
+        id: q.id,
+        category: q.category,
+        prompt: q.prompt,
+        type: q.type,
+        weight: Number(q.weight),
+        status: q.status,
+        locks_at: eff ? new Date(eff).toISOString() : null,
+        // Privacy rule: counts and payouts only once the question is locked.
+        options: os.map((o) =>
+          open
+            ? { id: o.id, label: o.label }
+            : {
+                id: o.id, label: o.label,
+                count: Number(o.locked_count ?? 0),
+                share: total ? Number(o.locked_count ?? 0) / total : 0,
+                points: o.locked_points == null ? null : Number(o.locked_points),
+              },
+        ),
+        total_picks: open ? null : total,
+        correct_option_id: q.status === 'resolved' ? q.correct_option_id : null,
+        numeric_actual: q.status === 'resolved' && q.numeric_actual != null ? Number(q.numeric_actual) : null,
+        my_pick: p ? { option_id: p.option_id, numeric_value: p.numeric_value == null ? null : Number(p.numeric_value) } : null,
+        my_report: repBy.get(q.id) ?? null,
+      };
+    });
+    return c.json({ guest: g, tiebreaker_question_id: e.tiebreaker_question_id, questions, now: new Date().toISOString() });
+  });
+
+  app.put('/api/picks/:qid', requireGuest, async (c) => {
+    const qid = c.req.param('qid');
+    if (!isUuid(qid)) return c.json({ error: 'not_found' }, 404);
+    const b = await body(c);
+    const optionId = isUuid(b.option_id) ? b.option_id : null;
+    let num: number | null = null;
+    if (b.numeric_value !== undefined && b.numeric_value !== null && b.numeric_value !== '') {
+      num = Number(b.numeric_value);
+      if (!Number.isFinite(num) || num < 0 || num > 100000) return c.json({ error: 'invalid' }, 400);
+    }
+    const [{ r }] = await c.var.db.q<{ r: string }>(`select save_pick($1, $2, $3, $4) as r`, [
+      c.var.guest!.id, qid, optionId, num,
+    ]);
+    if (r === 'ok') return c.json({ ok: true });
+    if (r === 'locked') return c.json({ error: 'locked' }, 409);
+    if (r === 'invalid') return c.json({ error: 'invalid' }, 400);
+    return c.json({ error: 'not_found' }, 404);
+  });
+
+  app.put('/api/reports/:qid', requireGuest, async (c) => {
+    const db = c.var.db;
+    const qid = c.req.param('qid');
+    const b = await body(c);
+    if (!isUuid(qid) || !isUuid(b.option_id)) return c.json({ error: 'invalid' }, 400);
+    const g = c.var.guest!;
+    if (await rateLimited(db, `report:${g.id}`, 60, 600)) return c.json({ error: 'slow_down' }, 429);
+    const [ok] = await db.q(
+      `select 1 from questions q join options o on o.question_id = q.id
+        where q.id = $1 and q.event_id = $2 and q.status = 'locked' and o.id = $3`,
+      [qid, c.var.event.id, b.option_id],
+    );
+    if (!ok) return c.json({ error: 'not_reportable' }, 409);
+    await db.q(
+      `insert into reports (guest_id, question_id, option_id) values ($1, $2, $3)
+       on conflict (guest_id, question_id) do update set option_id = excluded.option_id, created_at = now()`,
+      [g.id, qid, b.option_id],
+    );
+    return c.json({ ok: true });
+  });
+
+  app.delete('/api/reports/:qid', requireGuest, async (c) => {
+    const qid = c.req.param('qid');
+    if (!isUuid(qid)) return c.json({ error: 'invalid' }, 400);
+    await c.var.db.q(`delete from reports where guest_id = $1 and question_id = $2`, [c.var.guest!.id, qid]);
+    return c.json({ ok: true });
+  });
+
+  // ================================================================ admin
+  app.post('/api/admin/login', async (c) => {
+    const db = c.var.db;
+    const key = `admin-fail:${ip(c)}`;
+    if (await rateLimited(db, key, 10, 900, false)) return c.json({ error: 'too_many_attempts' }, 429);
+    const b = await body(c);
+    const pass = c.env.ADMIN_PASSCODE;
+    if (!pass) return c.json({ error: 'admin_not_configured' }, 500);
+    const secret = await sessionSecret(c.env);
+    const ok = typeof b.passcode === 'string' &&
+      safeEqual(await hmac(secret, b.passcode), await hmac(secret, pass));
+    if (!ok) {
+      await db.q(`insert into rate_hits (key) values ($1)`, [key]);
+      return c.json({ error: 'wrong_passcode' }, 401);
+    }
+    const exp = Date.now() + 1000 * 60 * 60 * 24 * 7;
+    const sig = await hmac(secret, `admin.${exp}`);
+    setCookie(c, ADMIN_COOKIE, `${exp}.${sig}`, {
+      httpOnly: true, secure: secureCookies(c), sameSite: 'Lax', path: '/', maxAge: 60 * 60 * 24 * 7,
+    });
+    await audit(db, c.var.event.id, 'admin_login', { ip: ip(c) });
+    return c.json({ ok: true });
+  });
+
+  app.post('/api/admin/logout', (c) => {
+    deleteCookie(c, ADMIN_COOKIE, { path: '/' });
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/admin/me', async (c) => c.json({ admin: await isAdmin(c) }));
+
+  const admin = new Hono<{ Bindings: Env; Variables: Vars }>();
+  admin.use('*', requireAdmin);
+
+  // ---------------- results queue
+  admin.get('/queue', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    await materialize(db, e.id);
+    const qs = await db.q(
+      `select id, category, prompt, type, status, weight, locked_at, resolved_at, correct_option_id, numeric_actual
+         from questions where event_id = $1 and status in ('locked','resolved') order by sort, created_at`,
+      [e.id],
+    );
+    const opts = await db.q(
+      `select o.id, o.question_id, o.label, o.locked_count, o.locked_points,
+              (select count(*)::int from reports r where r.option_id = o.id) as reports
+         from options o join questions q on q.id = o.question_id
+        where q.event_id = $1 and q.status in ('locked','resolved') order by o.sort`,
+      [e.id],
+    );
+    const byQ = new Map<string, any[]>();
+    for (const o of opts) {
+      if (!byQ.has(o.question_id)) byQ.set(o.question_id, []);
+      byQ.get(o.question_id)!.push({ ...o, locked_count: Number(o.locked_count ?? 0), locked_points: o.locked_points == null ? null : Number(o.locked_points) });
+    }
+    const items = qs.map((q: any) => {
+      const os = byQ.get(q.id) ?? [];
+      const total = os.reduce((s, o) => s + o.reports, 0);
+      const top = [...os].sort((a, b) => b.reports - a.reports)[0];
+      return {
+        ...q, weight: Number(q.weight),
+        numeric_actual: q.numeric_actual == null ? null : Number(q.numeric_actual),
+        options: os,
+        report_total: total,
+        suggested_option_id: total > 0 ? top.id : null,
+      };
+    });
+    const [{ open }] = await db.q(`select count(*)::int as open from questions where event_id = $1 and status = 'open'`, [e.id]);
+    return c.json({
+      pending: items.filter((i: any) => i.status === 'locked')
+        .sort((a: any, b: any) => b.report_total - a.report_total),
+      resolved: items.filter((i: any) => i.status === 'resolved')
+        .sort((a: any, b: any) => new Date(b.resolved_at).getTime() - new Date(a.resolved_at).getTime()),
+      open_count: open,
+      lock_at: e.lock_at,
+      tiebreaker_question_id: e.tiebreaker_question_id,
+    });
+  });
+
+  // ---------------- questions
+  async function loadQuestion(c: C, id: string) {
+    if (!isUuid(id)) return null;
+    const [q] = await c.var.db.q(`select * from questions where id = $1 and event_id = $2`, [id, c.var.event.id]);
+    return q ?? null;
+  }
+
+  admin.get('/questions', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    await materialize(db, e.id);
+    const qs = await db.q(
+      `select q.*, (select count(*)::int from picks p where p.question_id = q.id) as pick_count
+         from questions q where q.event_id = $1 order by q.sort, q.created_at`,
+      [e.id],
+    );
+    const opts = await db.q(
+      `select o.* from options o join questions q on q.id = o.question_id where q.event_id = $1 order by o.sort`,
+      [e.id],
+    );
+    const byQ = new Map<string, any[]>();
+    for (const o of opts) {
+      if (!byQ.has(o.question_id)) byQ.set(o.question_id, []);
+      byQ.get(o.question_id)!.push(o);
+    }
+    return c.json({
+      questions: qs.map((q: any) => ({
+        ...q, weight: Number(q.weight),
+        odds_override: q.odds_override == null ? null : Number(q.odds_override),
+        numeric_actual: q.numeric_actual == null ? null : Number(q.numeric_actual),
+        options: byQ.get(q.id) ?? [],
+      })),
+      tiebreaker_question_id: e.tiebreaker_question_id,
+      lock_at: e.lock_at,
+    });
+  });
+
+  function defaultOptions(type: string, given: unknown): string[] | null {
+    if (type === 'yes_no') return ['Yes', 'No'];
+    if (type === 'over_under') return ['Over', 'Under'];
+    if (type === 'numeric') return [];
+    if (!Array.isArray(given)) return null;
+    const labels = given.map((x) => (typeof x === 'string' ? x : x?.label)).map((s) => String(s ?? '').trim()).filter(Boolean);
+    return labels.length >= 2 && labels.length <= 12 ? labels : null;
+  }
+
+  function parseQuestionFields(b: any) {
+    const out: Record<string, unknown> = {};
+    if (b.category !== undefined) out.category = String(b.category).trim().slice(0, 60) || 'General';
+    if (b.prompt !== undefined) {
+      const p = String(b.prompt).trim();
+      if (!p) throw new Error('prompt_required');
+      out.prompt = p.slice(0, 300);
+    }
+    if (b.weight !== undefined) {
+      const w = Number(b.weight);
+      if (!(w > 0 && w <= 10)) throw new Error('invalid_weight');
+      out.weight = w;
+    }
+    if (b.odds_override !== undefined) {
+      if (b.odds_override === null || b.odds_override === '') out.odds_override = null;
+      else {
+        const o = Number(b.odds_override);
+        if (!(o > 0 && o <= 100)) throw new Error('invalid_odds_override');
+        out.odds_override = o;
+      }
+    }
+    if (b.locks_at !== undefined) {
+      if (b.locks_at === null || b.locks_at === '') out.locks_at = null;
+      else {
+        const d = new Date(b.locks_at);
+        if (isNaN(d.getTime())) throw new Error('invalid_locks_at');
+        out.locks_at = d.toISOString();
+      }
+    }
+    return out;
+  }
+
+  async function updateQuestion(db: Db, id: string, fields: Record<string, unknown>) {
+    const keys = Object.keys(fields);
+    if (!keys.length) return;
+    const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(', ');
+    await db.q(`update questions set ${sets} where id = $1`, [id, ...keys.map((k) => fields[k])]);
+  }
+
+  admin.post('/questions', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const b = await body(c);
+    if (!QUESTION_TYPES.includes(b.type)) return c.json({ error: 'invalid_type' }, 400);
+    let fields;
+    try { fields = parseQuestionFields({ category: 'General', ...b }); } catch (err: any) { return c.json({ error: err.message }, 400); }
+    if (!fields.prompt) return c.json({ error: 'prompt_required' }, 400);
+    const labels = defaultOptions(b.type, b.options);
+    if (!labels) return c.json({ error: 'need_2_to_12_options' }, 400);
+    const [{ s }] = await db.q(`select coalesce(max(sort), 0) + 10 as s from questions where event_id = $1`, [e.id]);
+    const status = b.status === 'draft' ? 'draft' : 'open';
+    const [q] = await db.q(
+      `insert into questions (event_id, category, prompt, type, sort, weight, odds_override, locks_at, status)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+      [e.id, fields.category, fields.prompt, b.type, s, fields.weight ?? 1, fields.odds_override ?? null, fields.locks_at ?? null, status],
+    );
+    for (let i = 0; i < labels.length; i++) {
+      await db.q(`insert into options (question_id, label, sort) values ($1, $2, $3)`, [q.id, labels[i].slice(0, 80), i + 1]);
+    }
+    if (b.type === 'numeric' && b.make_tiebreaker) {
+      await db.q(`update events set tiebreaker_question_id = $1 where id = $2`, [q.id, e.id]);
+    }
+    await audit(db, e.id, 'question_create', { id: q.id, prompt: fields.prompt });
+    clearBoardCache();
+    return c.json({ id: q.id });
+  });
+
+  admin.put('/questions/:id', async (c) => {
+    const db = c.var.db;
+    const q = await loadQuestion(c, c.req.param('id'));
+    if (!q) return c.json({ error: 'not_found' }, 404);
+    const b = await body(c);
+    const editable = q.status === 'open' || q.status === 'draft';
+    let fields: Record<string, unknown>;
+    try { fields = parseQuestionFields(b); } catch (err: any) { return c.json({ error: err.message }, 400); }
+    if (!editable) {
+      // Once locked, odds are frozen: only wording can change.
+      for (const k of ['weight', 'odds_override', 'locks_at']) delete fields[k];
+    }
+    if (b.status === 'draft' || b.status === 'open') {
+      if (editable) fields.status = b.status;
+    }
+    await updateQuestion(db, q.id, fields);
+
+    if (Array.isArray(b.options) && q.type === 'multiple_choice') {
+      const current = await db.q(`select id from options where question_id = $1`, [q.id]);
+      const keep = new Set<string>();
+      let sort = 1;
+      for (const o of b.options) {
+        const label = String(o?.label ?? '').trim().slice(0, 80);
+        if (!label) continue;
+        if (isUuid(o.id) && current.some((x: any) => x.id === o.id)) {
+          await db.q(`update options set label = $2, sort = $3 where id = $1`, [o.id, label, sort]);
+          keep.add(o.id);
+        } else if (editable) {
+          const [n] = await db.q(`insert into options (question_id, label, sort) values ($1, $2, $3) returning id`, [q.id, label, sort]);
+          keep.add(n.id);
+        }
+        sort++;
+      }
+      if (editable) {
+        if (keep.size < 2) return c.json({ error: 'need_2_to_12_options' }, 400);
+        for (const x of current) if (!keep.has(x.id)) await db.q(`delete from options where id = $1`, [x.id]);
+      }
+    } else if (Array.isArray(b.options)) {
+      // yes/no and over/under: allow relabeling only
+      for (const o of b.options) {
+        if (isUuid(o?.id) && String(o.label ?? '').trim()) {
+          await db.q(`update options set label = $3 where id = $1 and question_id = $2`, [o.id, q.id, String(o.label).trim().slice(0, 80)]);
+        }
+      }
+    }
+    await audit(db, c.var.event.id, 'question_edit', { id: q.id, fields: Object.keys(fields) });
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  admin.delete('/questions/:id', async (c) => {
+    const db = c.var.db;
+    const q = await loadQuestion(c, c.req.param('id'));
+    if (!q) return c.json({ error: 'not_found' }, 404);
+    await db.q(`delete from questions where id = $1`, [q.id]);
+    await audit(db, c.var.event.id, 'question_delete', { id: q.id, prompt: q.prompt });
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  admin.post('/questions/reorder', async (c) => {
+    const db = c.var.db;
+    const b = await body(c);
+    if (!Array.isArray(b.ids)) return c.json({ error: 'invalid' }, 400);
+    let i = 1;
+    for (const id of b.ids) {
+      if (isUuid(id)) await db.q(`update questions set sort = $2 where id = $1 and event_id = $3`, [id, i++ * 10, c.var.event.id]);
+    }
+    await audit(db, c.var.event.id, 'question_reorder', { count: b.ids.length });
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  admin.post('/questions/:id/lock', async (c) => {
+    const db = c.var.db;
+    const q = await loadQuestion(c, c.req.param('id'));
+    if (!q) return c.json({ error: 'not_found' }, 404);
+    if (q.status !== 'open') return c.json({ error: 'not_open' }, 409);
+    await db.q(`select lock_question($1)`, [q.id]);
+    await audit(db, c.var.event.id, 'question_lock', { id: q.id, prompt: q.prompt });
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  admin.post('/questions/:id/resolve', async (c) => {
+    const db = c.var.db;
+    const q = await loadQuestion(c, c.req.param('id'));
+    if (!q) return c.json({ error: 'not_found' }, 404);
+    if (q.status === 'draft' || q.status === 'void') return c.json({ error: 'cannot_resolve' }, 409);
+    const b = await body(c);
+    if (q.status === 'open') await db.q(`select lock_question($1)`, [q.id]); // resolve directly
+    if (q.type === 'numeric') {
+      const n = Number(b.numeric_actual);
+      if (b.numeric_actual === '' || b.numeric_actual == null || !Number.isFinite(n) || n < 0) return c.json({ error: 'invalid_number' }, 400);
+      await db.q(`update questions set status = 'resolved', numeric_actual = $2, resolved_at = now() where id = $1`, [q.id, n]);
+      await audit(db, c.var.event.id, 'question_resolve', { id: q.id, prompt: q.prompt, numeric_actual: n, previous: q.numeric_actual });
+    } else {
+      if (!isUuid(b.option_id)) return c.json({ error: 'invalid_option' }, 400);
+      const [o] = await db.q(`select id, label from options where id = $1 and question_id = $2`, [b.option_id, q.id]);
+      if (!o) return c.json({ error: 'invalid_option' }, 400);
+      await db.q(
+        `update questions set status = 'resolved', correct_option_id = $2, resolved_at = now() where id = $1`,
+        [q.id, o.id],
+      );
+      await audit(db, c.var.event.id, q.status === 'resolved' ? 'question_reresolve' : 'question_resolve', {
+        id: q.id, prompt: q.prompt, answer: o.label, previous_option_id: q.correct_option_id,
+      });
+    }
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  admin.post('/questions/:id/void', async (c) => {
+    const db = c.var.db;
+    const q = await loadQuestion(c, c.req.param('id'));
+    if (!q) return c.json({ error: 'not_found' }, 404);
+    if (q.status === 'open') await db.q(`select lock_question($1)`, [q.id]);
+    await db.q(`update questions set status = 'void', correct_option_id = null, resolved_at = null where id = $1`, [q.id]);
+    await audit(db, c.var.event.id, 'question_void', { id: q.id, prompt: q.prompt });
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  /** Re-open an unresolved question; `minutes` (default 15) sets when it re-locks. */
+  admin.post('/questions/:id/reopen', async (c) => {
+    const db = c.var.db;
+    const q = await loadQuestion(c, c.req.param('id'));
+    if (!q) return c.json({ error: 'not_found' }, 404);
+    if (q.status === 'resolved') return c.json({ error: 'already_resolved' }, 409);
+    const b = await body(c);
+    let until: string | null = null;
+    if (b.until) {
+      const d = new Date(b.until);
+      if (isNaN(d.getTime())) return c.json({ error: 'invalid_time' }, 400);
+      until = d.toISOString();
+    } else if (b.minutes !== null) {
+      const m = Number(b.minutes ?? 15);
+      until = new Date(Date.now() + Math.max(1, Math.min(m, 24 * 60)) * 60000).toISOString();
+    }
+    const ok = await db.q(`select reopen_question($1, $2) as ok`, [q.id, until]);
+    await audit(db, c.var.event.id, 'question_reopen', { id: q.id, prompt: q.prompt, until, ok: ok[0]?.ok });
+    clearBoardCache();
+    return c.json({ ok: true, until });
+  });
+
+  admin.post('/questions/:id/reject-reports', async (c) => {
+    const db = c.var.db;
+    const q = await loadQuestion(c, c.req.param('id'));
+    if (!q) return c.json({ error: 'not_found' }, 404);
+    await db.q(`delete from reports where question_id = $1`, [q.id]);
+    await audit(db, c.var.event.id, 'reports_reject', { id: q.id, prompt: q.prompt });
+    return c.json({ ok: true });
+  });
+
+  admin.post('/lock-all', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const open = await db.q(`select id from questions where event_id = $1 and status = 'open' order by id`, [e.id]);
+    for (const q of open) await db.q(`select lock_question($1)`, [q.id]);
+    await audit(db, e.id, 'lock_all', { count: open.length });
+    clearBoardCache();
+    return c.json({ ok: true, locked: open.length });
+  });
+
+  // ---------------- guests
+  admin.get('/guests', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const [{ total }] = await db.q(
+      `select count(*)::int as total from questions where event_id = $1 and status not in ('draft','void')`, [e.id],
+    );
+    const rows = await db.q(
+      `select g.id, g.name, g.paid, g.paid_at, g.joined_at,
+              (select count(*)::int from picks p join questions q on q.id = p.question_id
+                where p.guest_id = g.id and q.status not in ('draft','void')) as answered,
+              exists (select 1 from picks p where p.guest_id = g.id and p.question_id = $2) as has_tiebreaker
+         from guests g where g.event_id = $1 order by lower(g.name)`,
+      [e.id, e.tiebreaker_question_id],
+    );
+    const lockAt = e.lock_at ? new Date(e.lock_at).getTime() : null;
+    return c.json({
+      total_questions: total,
+      buy_in_cents: e.buy_in_cents,
+      guests: rows.map((g: any) => ({
+        ...g,
+        joined_before_lock: lockAt == null || new Date(g.joined_at).getTime() <= lockAt,
+      })),
+    });
+  });
+
+  admin.put('/guests/:id', async (c) => {
+    const db = c.var.db;
+    const id = c.req.param('id');
+    if (!isUuid(id)) return c.json({ error: 'not_found' }, 404);
+    const [g] = await db.q(`select * from guests where id = $1 and event_id = $2`, [id, c.var.event.id]);
+    if (!g) return c.json({ error: 'not_found' }, 404);
+    const b = await body(c);
+    if (typeof b.paid === 'boolean') {
+      await db.q(`update guests set paid = $2, paid_at = case when $2 then now() else null end where id = $1`, [id, b.paid]);
+      await audit(db, c.var.event.id, b.paid ? 'guest_paid' : 'guest_unpaid', { id, name: g.name });
+    }
+    if (b.name !== undefined) {
+      const name = normalizeName(b.name);
+      if (!name) return c.json({ error: 'invalid_name' }, 400);
+      const [clash] = await db.q(`select id from guests where event_id = $1 and name_key = $2 and id <> $3`, [c.var.event.id, nameKey(name), id]);
+      if (clash) return c.json({ error: 'name_taken' }, 409);
+      await db.q(`update guests set name = $2, name_key = $3 where id = $1`, [id, name, nameKey(name)]);
+      await audit(db, c.var.event.id, 'guest_rename', { id, from: g.name, to: name });
+    }
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  admin.delete('/guests/:id', async (c) => {
+    const db = c.var.db;
+    const id = c.req.param('id');
+    if (!isUuid(id)) return c.json({ error: 'not_found' }, 404);
+    const [g] = await db.q(`delete from guests where id = $1 and event_id = $2 returning name`, [id, c.var.event.id]);
+    if (!g) return c.json({ error: 'not_found' }, 404);
+    await audit(db, c.var.event.id, 'guest_remove', { id, name: g.name });
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+
+  // ---------------- settings
+  admin.get('/settings', (c) => c.json({ event: c.var.event }));
+
+  admin.put('/settings', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const b = await body(c);
+    const f: Record<string, unknown> = {};
+    try {
+      if (b.couple_names !== undefined) {
+        const s = String(b.couple_names).trim();
+        if (!s) throw new Error('couple_names_required');
+        f.couple_names = s.slice(0, 120);
+      }
+      if (b.wedding_date !== undefined) f.wedding_date = b.wedding_date || null;
+      if (b.timezone !== undefined) {
+        try { new Intl.DateTimeFormat('en-US', { timeZone: b.timezone }); } catch { throw new Error('invalid_timezone'); }
+        f.timezone = b.timezone;
+      }
+      if (b.buy_in_cents !== undefined) {
+        const n = Math.round(Number(b.buy_in_cents));
+        if (!(n >= 0 && n <= 1000000)) throw new Error('invalid_buy_in');
+        f.buy_in_cents = n;
+      }
+      if (b.payment_note !== undefined) f.payment_note = String(b.payment_note).slice(0, 300);
+      if (b.payout_mode !== undefined) {
+        if (!['winner_takes_all', 'split_ties', 'top3'].includes(b.payout_mode)) throw new Error('invalid_payout_mode');
+        f.payout_mode = b.payout_mode;
+      }
+      if (b.payout_split !== undefined) {
+        const s = Array.isArray(b.payout_split) ? b.payout_split.map(Number).slice(0, 3) : [];
+        if (s.length !== 3 || s.some((x: number) => !(x >= 0)) || s.reduce((a: number, x: number) => a + x, 0) !== 100)
+          throw new Error('split_must_total_100');
+        f.payout_split = JSON.stringify(s);
+      }
+      if (b.prize_paid_only !== undefined) f.prize_paid_only = Boolean(b.prize_paid_only);
+      if (b.lock_at !== undefined) {
+        if (b.lock_at === null || b.lock_at === '') f.lock_at = null;
+        else {
+          const d = new Date(b.lock_at);
+          if (isNaN(d.getTime())) throw new Error('invalid_lock_at');
+          f.lock_at = d.toISOString();
+        }
+      }
+      if (b.tiebreaker_question_id !== undefined) {
+        if (b.tiebreaker_question_id === null) f.tiebreaker_question_id = null;
+        else {
+          const [q] = await db.q(`select id from questions where id = $1 and event_id = $2 and type = 'numeric'`, [b.tiebreaker_question_id, e.id]);
+          if (!q) throw new Error('tiebreaker_must_be_numeric');
+          f.tiebreaker_question_id = q.id;
+        }
+      }
+    } catch (err: any) {
+      return c.json({ error: err.message }, 400);
+    }
+    const keys = Object.keys(f);
+    if (keys.length) {
+      const sets = keys.map((k, i) => (k === 'payout_split' ? `${k} = $${i + 2}::jsonb` : `${k} = $${i + 2}`)).join(', ');
+      await db.q(`update events set ${sets} where id = $1`, [e.id, ...keys.map((k) => f[k])]);
+      await audit(db, e.id, 'settings_update', f);
+    }
+    clearBoardCache();
+    return c.json({ event: await loadEvent(db, e.slug) });
+  });
+
+  // ---------------- tools
+  admin.get('/audit', async (c) => {
+    const rows = await c.var.db.q(
+      `select id, action, detail, created_at from audit_log where event_id = $1 order by id desc limit 300`,
+      [c.var.event.id],
+    );
+    return c.json({ log: rows });
+  });
+
+  admin.get('/export/standings.csv', async (c) => {
+    const data = await buildBoard(c.var.db, c.var.event);
+    const winners = new Map(data.payout.winners.map((w) => [w.guest_id, w.amount_cents]));
+    const csv = toCsv([
+      ['rank', 'name', 'points', 'correct', 'eligible_for_prize', 'payout_dollars'],
+      ...data.leaderboard.map((r) => [
+        r.rank_label, r.name, r.points, r.correct, r.eligible ? 'yes' : 'no',
+        winners.has(r.guest_id) ? (winners.get(r.guest_id)! / 100).toFixed(2) : '',
+      ]),
+    ]);
+    return c.body(csv, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="standings.csv"' });
+  });
+
+  admin.get('/export/picks.csv', async (c) => {
+    const rows = await c.var.db.q(
+      `select g.name as guest, g.paid, q.sort, q.category, q.prompt, q.status,
+              o.label as pick, p.numeric_value, o.locked_points,
+              case when q.status = 'resolved' and p.option_id = q.correct_option_id then 'yes'
+                   when q.status = 'resolved' and q.type <> 'numeric' then 'no' else '' end as correct,
+              p.updated_at
+         from picks p join guests g on g.id = p.guest_id join questions q on q.id = p.question_id
+         left join options o on o.id = p.option_id
+        where g.event_id = $1 order by lower(g.name), q.sort`,
+      [c.var.event.id],
+    );
+    const csv = toCsv([
+      ['guest', 'paid', 'category', 'question', 'status', 'pick', 'points_if_correct', 'correct', 'saved_at'],
+      ...rows.map((r: any) => [
+        r.guest, r.paid ? 'yes' : 'no', r.category, r.prompt, r.status,
+        r.pick ?? (r.numeric_value == null ? '' : String(Number(r.numeric_value))),
+        r.locked_points ?? '', r.correct, new Date(r.updated_at).toISOString(),
+      ]),
+    ]);
+    return c.body(csv, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="picks.csv"' });
+  });
+
+  admin.post('/reset', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const b = await body(c);
+    if (b.confirm !== 'RESET') return c.json({ error: 'type_RESET_to_confirm' }, 400);
+    const [{ n }] = await db.q(`select count(*)::int as n from guests where event_id = $1`, [e.id]);
+    await db.q(`delete from guests where event_id = $1`, [e.id]); // cascades sessions, picks, reports
+    await db.q(
+      `update questions set status = case when status = 'draft' then 'draft' else 'open' end,
+              locked_at = null, resolved_at = null, correct_option_id = null, numeric_actual = null
+        where event_id = $1`,
+      [e.id],
+    );
+    await db.q(
+      `update options set locked_count = null, locked_points = null
+        where question_id in (select id from questions where event_id = $1)`,
+      [e.id],
+    );
+    await db.q(`delete from rate_hits`);
+    await audit(db, e.id, 'reset_event_data', { guests_removed: n });
+    clearBoardCache();
+    return c.json({ ok: true, guests_removed: n });
+  });
+
+  app.route('/api/admin', admin);
+
+  app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404));
+
+  return app;
+}
+
+/** Cron: materialize locks and tidy old rate-limit rows. */
+export async function runScheduled(db: Db, slug: string) {
+  const e = await loadEvent(db, slug);
+  if (!e) return;
+  await materialize(db, e.id);
+  await db.q(`delete from rate_hits where created_at < now() - interval '1 day'`);
+}

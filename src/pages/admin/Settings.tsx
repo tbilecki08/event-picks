@@ -1,0 +1,127 @@
+import { useEffect, useState } from 'react';
+import { api, fmtTime, isoToLocalInput, localInputToIso } from '../../lib';
+import { Btn } from '../../ui';
+import { errText, useAdmin } from './Admin';
+import { ConfirmBtn } from './Queue';
+
+const input = 'w-full min-h-12 rounded-md bg-ivory text-ink px-3';
+
+export default function Settings() {
+  const { event, reload } = useAdmin();
+  const tz = event.timezone;
+  const [f, setF] = useState({
+    couple_names: event.couple_names,
+    wedding_date: event.wedding_date ? String(event.wedding_date).slice(0, 10) : '',
+    timezone: event.timezone,
+    buy_in: String(event.buy_in_cents / 100),
+    payment_note: event.payment_note,
+    payout_mode: event.payout_mode,
+    split: event.payout_split.map(String),
+    prize_paid_only: event.prize_paid_only,
+    lock_at: isoToLocalInput(event.lock_at, tz),
+  });
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const [resetText, setResetText] = useState('');
+  const [log, setLog] = useState<any[] | null>(null);
+  const set = (k: keyof typeof f, v: unknown) => setF({ ...f, [k]: v });
+
+  async function save() {
+    setMsg(''); setErr('');
+    try {
+      await api('/api/admin/settings', {
+        method: 'PUT',
+        json: {
+          couple_names: f.couple_names, wedding_date: f.wedding_date || null, timezone: f.timezone,
+          buy_in_cents: Math.round(Number(f.buy_in) * 100), payment_note: f.payment_note,
+          payout_mode: f.payout_mode, payout_split: f.split.map(Number), prize_paid_only: f.prize_paid_only,
+          lock_at: localInputToIso(f.lock_at, f.timezone),
+        },
+      });
+      setMsg('Saved.');
+      reload();
+    } catch (e) { setErr(errText(e)); }
+  }
+
+  async function reset() {
+    setMsg(''); setErr('');
+    try { const r = await api('/api/admin/reset', { json: { confirm: resetText } }); setMsg(`Reset done: removed ${r.guests_removed} guests. Questions kept.`); setResetText(''); }
+    catch (e) { setErr(errText(e)); }
+  }
+
+  useEffect(() => { api('/api/admin/audit').then((d) => setLog(d.log)).catch(() => {}); }, [msg]);
+
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <h1 className="font-display text-2xl font-bold text-gold">Settings</h1>
+        <label className="block text-xs text-muted">Couple names (use &amp;)
+          <input className={input} value={f.couple_names} onChange={(e) => set('couple_names', e.target.value)} /></label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-xs text-muted">Wedding date
+            <input type="date" className={input} value={f.wedding_date} onChange={(e) => set('wedding_date', e.target.value)} /></label>
+          <label className="text-xs text-muted">Time zone
+            <input className={input} value={f.timezone} onChange={(e) => set('timezone', e.target.value)} /></label>
+        </div>
+        <label className="block text-xs text-muted">Global lock time ({f.timezone}). Suggested: just before the ceremony starts.
+          <input type="datetime-local" className={input} value={f.lock_at} onChange={(e) => set('lock_at', e.target.value)} /></label>
+        {event.lock_at && <p className="text-xs text-muted">Currently: {fmtTime(event.lock_at, tz, true)}</p>}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-xs text-muted">Buy-in ($)
+            <input inputMode="decimal" className={input} value={f.buy_in} onChange={(e) => set('buy_in', e.target.value.replace(/[^0-9.]/g, ''))} /></label>
+          <label className="text-xs text-muted">Payout
+            <select className={input} value={f.payout_mode} onChange={(e) => set('payout_mode', e.target.value)}>
+              <option value="winner_takes_all">Winner takes all</option>
+              <option value="split_ties">Split among ties for 1st</option>
+              <option value="top3">Top 3</option>
+            </select></label>
+        </div>
+        {f.payout_mode === 'top3' && (
+          <div className="grid grid-cols-3 gap-2">
+            {['1st %', '2nd %', '3rd %'].map((l, i) => (
+              <label key={l} className="text-xs text-muted">{l}
+                <input inputMode="numeric" className={input} value={f.split[i]} onChange={(e) => set('split', f.split.map((s, j) => j === i ? e.target.value.replace(/\D/g, '') : s))} /></label>
+            ))}
+          </div>
+        )}
+        <label className="block text-xs text-muted">Payment note shown to guests
+          <input className={input} value={f.payment_note} onChange={(e) => set('payment_note', e.target.value)} placeholder="Venmo @christie-j or Zelle 555-0100" /></label>
+        <label className="flex items-center gap-3 min-h-12 text-sm">
+          <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={f.prize_paid_only} onChange={(e) => set('prize_paid_only', e.target.checked)} />
+          Only paid guests who joined before lock can win money
+        </label>
+        <Btn className="w-full" onClick={save}>Save settings</Btn>
+        {msg && <p className="text-sm text-gold">{msg}</p>}
+        {err && <p className="text-sm text-red-300">{err}</p>}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="font-display text-xl font-bold text-gold">Tools</h2>
+        <div className="grid grid-cols-2 gap-2">
+          <a href="/api/admin/export/picks.csv"><Btn variant="dark" className="w-full">Export picks CSV</Btn></a>
+          <a href="/api/admin/export/standings.csv"><Btn variant="dark" className="w-full">Export standings CSV</Btn></a>
+          <a href="/tv" target="_blank" rel="noreferrer"><Btn variant="dark" className="w-full">Open TV view</Btn></a>
+          <Btn variant="dark" onClick={async () => { await api('/api/admin/logout', { json: {} }); location.reload(); }}>Sign out</Btn>
+        </div>
+        <div className="rounded-md border border-oxblood-2 bg-oxblood/30 p-3 space-y-2">
+          <p className="text-sm"><b>Reset event data</b>: deletes every guest, pick and report, re-opens all questions. Use it to clear test data before the wedding.</p>
+          <input className={input} value={resetText} onChange={(e) => setResetText(e.target.value)} placeholder="Type RESET" />
+          <ConfirmBtn variant="red" className="w-full" disabled={resetText !== 'RESET'} onConfirm={reset} confirmText="Really wipe all guests?">Reset event data</ConfirmBtn>
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="font-display text-xl font-bold text-gold">Audit log</h2>
+        <ul className="text-xs space-y-1 max-h-96 overflow-y-auto">
+          {(log ?? []).map((l) => (
+            <li key={l.id} className="flex gap-2 border-b border-ivory/5 py-1">
+              <span className="text-muted w-20 shrink-0">{fmtTime(l.created_at, tz)}</span>
+              <span className="text-gold w-32 shrink-0">{l.action.replace(/_/g, ' ')}</span>
+              <span className="text-ivory/70 break-all">{l.detail?.prompt ?? l.detail?.name ?? l.detail?.answer ?? ''}{l.detail?.answer && l.detail?.prompt ? ` → ${l.detail.answer}` : ''}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
