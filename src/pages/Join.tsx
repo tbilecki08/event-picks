@@ -124,7 +124,7 @@ export default function Join() {
         )}
         {err && <p className="text-center text-sm text-red-300">{err}</p>}
 
-        <Link to="/how" className="block text-center text-gold underline underline-offset-4">New to betting? See how it works</Link>
+        <Link to="/how" className="block text-center text-gold underline underline-offset-4">See how it works</Link>
         {event && (
           <p className="text-center text-xs text-muted leading-relaxed">
             Buy-in {money(event.buy_in_cents)} · Pot so far {money(pot)}
