@@ -12,6 +12,32 @@ function useScale() {
   return s;
 }
 
+/** Marquee bulbs centered in the 34px frame band, evenly spaced, corners shared. */
+function Bulbs() {
+  const band = 34, c = band / 2, gap = 32;
+  const pts: [number, number][] = [];
+  const nx = Math.round((W - band) / gap), ny = Math.round((H - band) / gap);
+  const sx = (W - band) / nx, sy = (H - band) / ny;
+  for (let i = 0; i <= nx; i++) pts.push([c + i * sx, c]);                 // top, left to right
+  for (let j = 1; j <= ny; j++) pts.push([W - c, c + j * sy]);             // right, down
+  for (let i = nx - 1; i >= 0; i--) pts.push([c + i * sx, H - c]);         // bottom, right to left
+  for (let j = ny - 1; j >= 1; j--) pts.push([c, c + j * sy]);             // left, up
+  return (
+    <svg className="absolute inset-0 pointer-events-none" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
+      <defs>
+        <radialGradient id="bulb">
+          <stop offset="0%" stopColor="#FFF6DA" />
+          <stop offset="55%" stopColor="#E2C27A" />
+          <stop offset="100%" stopColor="#C9A24B" />
+        </radialGradient>
+      </defs>
+      {pts.map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r={6} fill="url(#bulb)" className={i % 2 ? 'bulb-b' : 'bulb-a'} />
+      ))}
+    </svg>
+  );
+}
+
 export default function Tv() {
   const { data: b } = usePoll(() => api<Board>('/api/board'), 4000);
   const [qr, setQr] = useState('');
@@ -30,7 +56,7 @@ export default function Tv() {
     <div className="fixed inset-0 bg-ink overflow-hidden">
       <div style={{ width: W, height: H, left: '50%', top: '50%', transform: `translate(-50%, -50%) scale(${scale})` }} className="absolute">
         {/* marquee frame */}
-        <div className="absolute inset-0 bulbs opacity-90" />
+        <Bulbs />
         <div className="absolute inset-[34px] deco rounded-xl bg-ink-2 flex flex-col px-14 pt-6 pb-6 overflow-hidden">
           <header className="flex items-end justify-between">
             <div>
