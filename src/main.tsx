@@ -5,6 +5,7 @@ import './styles.css';
 import Join from './pages/Join';
 import Play from './pages/Play';
 import Live from './pages/Live';
+import How from './pages/How';
 import { Loading } from './ui';
 
 const Tv = lazy(() => import('./pages/Tv'));
@@ -18,6 +19,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/" element={<Join />} />
           <Route path="/play" element={<Play />} />
           <Route path="/live" element={<Live />} />
+          <Route path="/how" element={<How />} />
           <Route path="/tv" element={<Tv />} />
           <Route path="/admin/*" element={<Admin />} />
           <Route path="*" element={<Navigate to="/" replace />} />

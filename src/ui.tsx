@@ -118,12 +118,13 @@ export function InfoBanner({ event, pot, fund }: { event: PublicEvent; pot: numb
 
 export function GuestNav() {
   const item = ({ isActive }: { isActive: boolean }) =>
-    cx('flex-1 min-h-14 grid place-items-center text-sm font-semibold tracking-wide uppercase',
+    cx('flex-1 min-h-14 grid place-items-center text-[13px] font-semibold tracking-wide uppercase text-center leading-tight px-1',
       isActive ? 'text-gold' : 'text-muted');
   return (
     <nav className="no-print fixed bottom-0 inset-x-0 z-20 bg-ink/95 backdrop-blur border-t border-gold/40 flex pb-[env(safe-area-inset-bottom)]">
       <NavLink to="/play" className={item}>♠ My Picks</NavLink>
       <NavLink to="/live" className={item}>♦ Live Board</NavLink>
+      <NavLink to="/how" className={item}>♣ How It Works</NavLink>
     </nav>
   );
 }

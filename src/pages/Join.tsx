@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, setToken, ApiError, money, fmtTime } from '../lib';
 import { Btn, Chip, type PublicEvent } from '../ui';
 
@@ -124,6 +124,7 @@ export default function Join() {
         )}
         {err && <p className="text-center text-sm text-red-300">{err}</p>}
 
+        <Link to="/how" className="block text-center text-gold underline underline-offset-4">New to betting? See how it works</Link>
         {event && (
           <p className="text-center text-xs text-muted leading-relaxed">
             Buy-in {money(event.buy_in_cents)} · Pot so far {money(pot)}
