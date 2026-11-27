@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError, usePoll, money, pct, cx, getToken } from '../lib';
-import { Btn, Chip, GuestNav, InfoBanner, Loading, Title, modeLabel, type Board, type LeaderRow } from '../ui';
+import { Btn, Chip, GuestNav, InfoBanner, Loading, Title, modeLabel, type Board, type FeedItem, type LeaderRow } from '../ui';
 import type { Question } from './Play';
 
 export default function Live() {
@@ -14,6 +14,7 @@ export default function Live() {
   }, 15000, [joined]);
 
   const b = board.data;
+  const toast = useNewResult(b);
   if (!b) return <Loading label="Dealing the leaderboard…" />;
   const me = mine.data?.guest;
   const myRow = me ? b.leaderboard.find((r) => r.guest_id === me.id) : undefined;
@@ -31,8 +32,27 @@ export default function Live() {
       <Title sub={`${b.guests} at the table · ${modeLabel(b.event.payout_mode)}`}>The Odds Board</Title>
       <InfoBanner event={b.event} pot={b.pot_cents} />
 
+      {b.reveal && b.payout.winners.length > 0 && (
+        <div className="deco rounded-lg bg-oxblood p-5 text-center pop">
+          <div className="text-xs tracking-[.4em] uppercase text-gold">The house pays out</div>
+          {b.payout.winners.map((w) => (
+            <div key={w.guest_id} className="mt-2">
+              <div className="font-display text-3xl font-black">{w.place === 1 ? '🏆 ' : `${w.place}. `}{w.guest_id === me?.id ? me.name : w.name}</div>
+              <div className="text-gold font-bold">{money(w.amount_cents)}</div>
+            </div>
+          ))}
+          {myRow && b.payout.winners.some((w) => w.guest_id === myRow.guest_id) && <p className="mt-3 font-display text-xl text-gold">That's you! Find the couple to collect.</p>}
+        </div>
+      )}
+      {toast && (
+        <div className="fixed top-3 inset-x-3 z-30 max-w-md mx-auto rounded-lg bg-oxblood border-2 border-gold p-3 shadow-2xl shadow-black pop">
+          <div className="text-[10px] tracking-[.3em] uppercase text-gold">Just settled</div>
+          <div className="text-sm">{toast.prompt}</div>
+          <div className="font-display text-xl font-bold text-gold">{toast.correct_label} · pays {toast.correct_points}</div>
+        </div>
+      )}
       {myRow && (
-        <div className="sticky top-2 z-10"><Row r={myRow} me payout={winners.get(myRow.guest_id)} /></div>
+        <div className="sticky top-2 z-10"><Row r={{ ...myRow, name: me!.name }} me payout={winners.get(myRow.guest_id)} /></div>
       )}
       {!me && (
         <div className="text-center text-sm text-muted">
@@ -50,7 +70,7 @@ export default function Live() {
         )}
         <ol className="space-y-1.5">
           {b.leaderboard.map((r) => (
-            <li key={r.guest_id}><Row r={r} me={r.guest_id === me?.id} payout={winners.get(r.guest_id)} /></li>
+            <li key={r.guest_id}><Row r={r.guest_id === me?.id ? { ...r, name: me!.name } : r} me={r.guest_id === me?.id} payout={winners.get(r.guest_id)} /></li>
           ))}
         </ol>
         {b.leaderboard.length === 0 && <p className="text-center text-muted text-sm">No one's placed a bet yet.</p>}
@@ -168,4 +188,24 @@ function AwaitingCard({ id, prompt, weight, q, canReport, onDone }: {
       {msg && <p className="text-xs text-gold">{msg}</p>}
     </div>
   );
+}
+
+/** Shows each newly settled result for a few seconds (not the ones already settled when the page opened). */
+export function useNewResult(b: Board | null, ms = 6000) {
+  const seen = useRef<Map<string, string> | null>(null);
+  const [queue, setQueue] = useState<FeedItem[]>([]);
+  useEffect(() => {
+    if (!b) return;
+    const settled = b.feed.filter((f) => f.status === 'resolved' && f.type !== 'numeric');
+    if (!seen.current) { seen.current = new Map(settled.map((f) => [f.id, f.resolved_at ?? ''])); return; }
+    const fresh = settled.filter((f) => seen.current!.get(f.id) !== (f.resolved_at ?? ''));
+    fresh.forEach((f) => seen.current!.set(f.id, f.resolved_at ?? ''));
+    if (fresh.length) setQueue((q) => [...q, ...fresh]);
+  }, [b]);
+  useEffect(() => {
+    if (!queue.length) return;
+    const t = setTimeout(() => setQueue((q) => q.slice(1)), ms);
+    return () => clearTimeout(t);
+  }, [queue, ms]);
+  return queue[0] ?? null;
 }

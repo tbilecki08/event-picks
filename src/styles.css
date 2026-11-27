@@ -88,3 +88,15 @@ input, select, textarea { font-size: 16px; } /* no iOS zoom */
 .bulb-a, .bulb-b { animation: bulb-blink 1s linear infinite; }
 .bulb-b { animation-delay: -.5s; }
 @media (prefers-reduced-motion: reduce) { .bulb-a, .bulb-b { animation-duration: 3s; } }
+
+/* TV celebrations */
+@keyframes confetti-fall { 0% { transform: translateY(-5vh) rotate(0deg); opacity: 1; } 100% { transform: translateY(110vh) rotate(720deg); opacity: .9; } }
+.confetti { position: absolute; top: -20px; border-radius: 2px; animation-name: confetti-fall; animation-timing-function: linear; animation-iteration-count: infinite; }
+@keyframes celebrate-in { from { opacity: 0; } to { opacity: 1; } }
+.celebrate-in { animation: celebrate-in .4s ease-out; }
+@keyframes slam { 0% { transform: scale(2.2); opacity: 0; } 60% { transform: scale(.95); opacity: 1; } 100% { transform: scale(1); } }
+.slam { animation: slam .7s cubic-bezier(.2,.8,.3,1.2) both; }
+@keyframes drumroll { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+.drumroll { animation: drumroll .25s ease-in-out infinite; }
+.drumdot { width: 34px; height: 34px; border-radius: 9999px; background: var(--color-gold); animation: drumdot .75s ease-in-out infinite; }
+@keyframes drumdot { 0%, 100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-18px); } }

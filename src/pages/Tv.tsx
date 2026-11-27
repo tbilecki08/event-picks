@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { api, usePoll, money, pct } from '../lib';
-import { Chip, modeLabel, type Board } from '../ui';
+import { Chip, modeLabel, type Board, type FeedItem } from '../ui';
+import { useNewResult } from './Live';
 
 const W = 1920, H = 1080, ROW = 64;
 
@@ -48,7 +49,9 @@ export default function Tv() {
     QRCode.toDataURL(window.location.origin + '/', { margin: 1, width: 360, color: { dark: '#14110F', light: '#F5EEDC' } }).then(setQr);
   }, []);
 
-  const top = b?.leaderboard.slice(0, 10) ?? [];
+  const top = b?.leaderboard.filter((r) => !r.hidden).slice(0, 10) ?? [];
+  const celebrate = useNewResult(b, 8000);
+  const reveal = useReveal(Boolean(b?.reveal));
   const [first, second] = (b?.event.couple_names ?? 'Christie & Jonathan').split(/\s*&\s*/);
   const latest = b?.recent[0];
   const ticker = b?.recent ?? [];
@@ -131,7 +134,103 @@ export default function Tv() {
             ) : <span className="text-2xl text-muted px-6">Place your bets. Long shots pay big. The house always cries.</span>}
           </div>
         </div>
+        {celebrate && !reveal && <Celebration key={celebrate.id + (celebrate.resolved_at ?? '')} f={celebrate} />}
+        {reveal && b && <Reveal phase={reveal} b={b} />}
       </div>
+    </div>
+  );
+}
+
+/** 'drum' for the first 4.5s after the admin taps reveal, then 'show'. */
+function useReveal(on: boolean) {
+  const [phase, setPhase] = useState<null | 'drum' | 'show'>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (!on) { setPhase(null); first.current = false; return; }
+    if (first.current) { setPhase('show'); first.current = false; return; } // page opened mid-reveal
+    setPhase('drum');
+    const t = setTimeout(() => setPhase('show'), 4500);
+    return () => clearTimeout(t);
+  }, [on]);
+  return phase;
+}
+
+function Confetti({ n = 90 }: { n?: number }) {
+  const bits = useMemo(() => Array.from({ length: n }, (_, i) => ({
+    left: Math.random() * 100, delay: Math.random() * 3, dur: 3 + Math.random() * 3,
+    size: 8 + Math.random() * 10, color: ['#C9A24B', '#E2C27A', '#F5EEDC', '#7A2530', '#FFF6DA'][i % 5], rot: Math.random() * 360,
+  })), [n]);
+  return (
+    <div className="absolute inset-0 overflow-hidden pointer-events-none">
+      {bits.map((c, i) => (
+        <span key={i} className="confetti" style={{
+          left: `${c.left}%`, width: c.size, height: c.size * 0.45, background: c.color,
+          animationDelay: `${c.delay}s`, animationDuration: `${c.dur}s`, transform: `rotate(${c.rot}deg)`,
+        }} />
+      ))}
+    </div>
+  );
+}
+
+function Celebration({ f }: { f: FeedItem }) {
+  return (
+    <div className="absolute inset-0 z-40 grid place-items-center bg-ink/85 backdrop-blur-sm celebrate-in">
+      <Confetti n={60} />
+      <div className="relative w-[1400px] deco rounded-2xl bg-oxblood px-20 py-16 text-center shadow-2xl shadow-black">
+        <div className="text-gold tracking-[.6em] uppercase text-2xl">Just settled · {f.category}</div>
+        <p className="text-5xl mt-8 leading-snug">{f.prompt}</p>
+        <div className="font-display font-black text-gold text-[160px] leading-none mt-8 slam">{f.correct_label}</div>
+        <div className="flex justify-center items-center gap-10 mt-10">
+          <Chip value={f.correct_points ?? ''} size={130} />
+          <div className="text-left">
+            <div className="font-display text-6xl font-bold">pays {f.correct_points}</div>
+            {f.correct_count != null && (
+              <div className="text-3xl text-muted mt-2">
+                {f.correct_count === 0 ? 'Nobody called it!' : `${f.correct_count} ${f.correct_count === 1 ? 'guest' : 'guests'} called it`}
+                {f.weight > 1 && <span className="text-gold"> · {f.weight}× moment</span>}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Reveal({ phase, b }: { phase: 'drum' | 'show'; b: Board }) {
+  const w = b.payout.winners;
+  return (
+    <div className="absolute inset-0 z-50 grid place-items-center bg-ink celebrate-in">
+      {phase === 'drum' ? (
+        <div className="text-center">
+          <div className="text-gold tracking-[.6em] uppercase text-3xl">The house is paying out</div>
+          <div className="font-display font-black text-[150px] leading-tight mt-6 drumroll">And the winner is…</div>
+          <div className="flex justify-center gap-8 mt-10">{[0, 1, 2].map((i) => <span key={i} className="drumdot" style={{ animationDelay: `${i * 0.25}s` }} />)}</div>
+        </div>
+      ) : (
+        <>
+          <Confetti n={140} />
+          <div className="relative text-center">
+            <div className="text-gold tracking-[.6em] uppercase text-3xl">🏆 Tonight's big winner{w.length > 1 && b.payout.mode !== 'top3' ? 's' : ''}</div>
+            {w.length === 0 && <div className="font-display text-7xl mt-10">No eligible winner</div>}
+            {(b.payout.mode === 'top3' ? w.slice(0, 1) : w).map((x) => (
+              <div key={x.guest_id} className="mt-6 slam">
+                <div className="font-display font-black text-[170px] leading-none">{x.name}</div>
+                <div className="font-display font-black text-gold text-9xl mt-6">{money(x.amount_cents)}</div>
+                <div className="text-4xl text-muted mt-4">{b.leaderboard.find((r) => r.guest_id === x.guest_id)?.points ?? ''} points</div>
+              </div>
+            ))}
+            {b.payout.mode === 'top3' && w.length > 1 && (
+              <div className="flex justify-center gap-24 mt-14 text-4xl">
+                {w.slice(1).map((x) => (
+                  <div key={x.guest_id}><span className="text-muted">{x.place === 2 ? '2nd' : '3rd'}</span> <b>{x.name}</b> <span className="text-gold">{money(x.amount_cents)}</span></div>
+                ))}
+              </div>
+            )}
+            <div className="font-display italic text-4xl text-muted mt-14">Congratulations, {b.event.couple_names}!</div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

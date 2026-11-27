@@ -17,7 +17,7 @@ export interface PublicEvent {
 
 export interface LeaderRow {
   guest_id: string; name: string; points: number; correct: number;
-  rank: number; rank_label: string; tied: boolean; eligible: boolean;
+  rank: number; rank_label: string; tied: boolean; eligible: boolean; hidden?: boolean;
 }
 
 export interface Board {
@@ -28,6 +28,7 @@ export interface Board {
   paid_guests: number;
   pot_cents: number;
   payout: { mode: string; pot_cents: number; provisional: boolean; winners: { guest_id: string; name: string; place: number; amount_cents: number }[] };
+  reveal: boolean;
   leaderboard: LeaderRow[];
   feed: FeedItem[];
   recent: FeedItem[];
@@ -36,7 +37,7 @@ export interface Board {
 export interface FeedItem {
   id: string; category: string; prompt: string; type: string; status: string; weight: number;
   resolved_at: string | null; correct_option_id: string | null; correct_label: string | null;
-  correct_points: number | null; correct_share: number | null; numeric_actual: number | null;
+  correct_points: number | null; correct_share: number | null; correct_count: number | null; numeric_actual: number | null;
 }
 
 export function Chip({ value, size = 40, className }: { value: ReactNode; size?: number; className?: string }) {

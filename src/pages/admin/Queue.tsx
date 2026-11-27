@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, usePoll, cx, fmtTime, plural } from '../../lib';
-import { Btn, Loading } from '../../ui';
+import { Btn, Loading, type Board } from '../../ui';
+import { money } from '../../lib';
 import { errText, useAdmin } from './Admin';
 
 interface QOpt { id: string; label: string; locked_count: number; locked_points: number | null; reports: number }
@@ -29,6 +30,7 @@ export default function Queue() {
   const { data, refresh } = usePoll(() => api<{ pending: QItem[]; resolved: QItem[]; open_count: number }>('/api/admin/queue'), 5000);
   const [msg, setMsg] = useState('');
   const [showResolved, setShowResolved] = useState(false);
+  const board = usePoll(() => api<Board>('/api/board'), 8000);
   if (!data) return <Loading />;
 
   async function lockAll() {
@@ -46,6 +48,8 @@ export default function Queue() {
         {data.open_count > 0 && <ConfirmBtn variant="ghost" onConfirm={lockAll} confirmText="Lock everything?">Lock all now</ConfirmBtn>}
       </div>
       {msg && <p className="text-sm text-gold">{msg}</p>}
+
+      {board.data && <RevealCard b={board.data} pending={data.pending.length} open={data.open_count} onDone={board.refresh} />}
 
       {data.pending.length === 0 && (
         <p className="text-center text-muted py-10 font-display italic">
@@ -141,6 +145,56 @@ function ResolveCard({ q, tz, onDone }: { q: QItem; tz: string; onDone: () => vo
         </>
       ))}
       {err && <p className="text-sm text-red-300">{err}</p>}
+    </div>
+  );
+}
+
+function RevealCard({ b, pending, open, onDone }: { b: Board; pending: number; open: number; onDone: () => void }) {
+  const [err, setErr] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  async function set(show: boolean) {
+    setErr('');
+    try { await api('/api/admin/reveal', { json: { show } }); onDone(); } catch (e) { setErr(errText(e)); }
+  }
+  const warnings = [
+    open > 0 && `${plural(open, 'question')} still open`,
+    pending > 0 && `${plural(pending, 'question')} not settled yet`,
+    b.payout.provisional && 'tied at the top: enter the tiebreaker first',
+    b.paid_guests === 0 && 'nobody is marked paid',
+  ].filter(Boolean) as string[];
+  if (b.reveal) {
+    return (
+      <div className="rounded-lg border-2 border-gold bg-oxblood/50 p-4 space-y-3">
+        <p className="font-display text-xl text-gold">🏆 The winner is showing on the TV</p>
+        <Btn variant="dark" className="w-full" onClick={() => set(false)}>Hide the reveal (back to the leaderboard)</Btn>
+        {err && <p className="text-sm text-red-300">{err}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-lg border border-gold/40 bg-ink-2 p-4 space-y-3">
+      <button className="w-full flex items-center text-left" onClick={() => setExpanded(!expanded)}>
+        <span className="flex-1 font-display text-lg text-gold">🏆 End-of-night winner reveal</span>
+        <span className="text-muted">{expanded ? '▲' : '▼'}</span>
+      </button>
+      {expanded && (
+        <>
+          <ul className="text-sm space-y-1">
+            {b.payout.winners.map((w) => (
+              <li key={w.guest_id} className="flex justify-between"><span>{w.place}. {w.name}</span><b className="text-gold">{money(w.amount_cents)}</b></li>
+            ))}
+            {b.payout.winners.length === 0 && <li className="text-muted">No eligible winner yet.</li>}
+          </ul>
+          {warnings.length > 0 && (
+            <p className="text-sm text-orange-300">Before revealing: {warnings.join(' · ')}.</p>
+          )}
+          <ConfirmBtn variant="gold" className="w-full text-lg" onConfirm={() => set(true)} confirmText="Reveal on the TV now?">
+            Reveal the winner on the TV
+          </ConfirmBtn>
+          <p className="text-xs text-muted">Plays a drumroll countdown, then shows the winner with confetti. Guests' phones show it too. You can hide it again.</p>
+          {err && <p className="text-sm text-red-300">{err}</p>}
+        </>
+      )}
     </div>
   );
 }

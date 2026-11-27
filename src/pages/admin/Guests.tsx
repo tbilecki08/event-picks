@@ -4,7 +4,7 @@ import { Btn, Loading } from '../../ui';
 import { errText } from './Admin';
 import { ConfirmBtn } from './Queue';
 
-interface G { id: string; name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean }
+interface G { id: string; name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean }
 
 export default function Guests() {
   const { data, refresh, setData } = usePoll(() => api<{ guests: G[]; total_questions: number; buy_in_cents: number }>('/api/admin/guests'), 10000);
@@ -12,6 +12,7 @@ export default function Guests() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [err, setErr] = useState('');
+  const [ok, setOk] = useState('');
   if (!data) return <Loading />;
 
   const paid = data.guests.filter((g) => g.paid).length;
@@ -29,6 +30,11 @@ export default function Guests() {
     try { await api(`/api/admin/guests/${g.id}`, { method: 'PUT', json: { name: newName } }); setRenaming(null); refresh(); }
     catch (e) { setErr(errText(e)); }
   }
+  async function update(g: G, json: Record<string, unknown>, done: string) {
+    setErr(''); setOk('');
+    try { await api(`/api/admin/guests/${g.id}`, { method: 'PUT', json }); setOk(done); refresh(); }
+    catch (e) { setErr(errText(e)); }
+  }
   async function remove(g: G) {
     try { await api(`/api/admin/guests/${g.id}`, { method: 'DELETE' }); refresh(); } catch (e) { setErr(errText(e)); }
   }
@@ -44,6 +50,7 @@ export default function Guests() {
       <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search names"
         className="w-full min-h-12 rounded-md bg-ivory text-ink px-3" />
       {err && <p className="text-sm text-red-300">{err}</p>}
+      {ok && <p className="text-sm text-gold">{ok}</p>}
       <ul className="space-y-1.5">
         {shown.map((g) => (
           <li key={g.id} className="rounded-md bg-ink-2 border border-ivory/10 p-2">
@@ -53,19 +60,32 @@ export default function Guests() {
                 {g.paid ? '✓ Paid' : 'Unpaid'}
               </button>
               <button className="flex-1 text-left" onClick={() => { setRenaming(renaming === g.id ? null : g.id); setNewName(g.name); }}>
-                <div className="font-semibold">{g.name}</div>
+                <div className="font-semibold">
+                  {g.name}
+                  {g.hidden_on_tv && <span className="ml-2 text-[10px] font-bold uppercase bg-oxblood text-gold px-1.5 py-0.5 rounded">hidden from TV</span>}
+                </div>
                 <div className="text-xs text-muted">
                   {g.answered}/{data.total_questions} picks
                   {!g.has_tiebreaker && <span className="text-gold"> · no tiebreaker</span>}
                   {!g.joined_before_lock && <span> · joined after lock</span>}
+                  {!g.has_pin && <span> · no PIN</span>}
                 </div>
               </button>
             </div>
             {renaming === g.id && (
-              <div className="flex gap-2 mt-2">
-                <input className="flex-1 min-h-12 rounded-md bg-ivory text-ink px-3" value={newName} onChange={(e) => setNewName(e.target.value)} />
-                <Btn onClick={() => rename(g)}>Rename</Btn>
-                <ConfirmBtn variant="red" onConfirm={() => remove(g)} confirmText="Remove + picks?">Remove</ConfirmBtn>
+              <div className="mt-2 space-y-2">
+                <div className="flex gap-2">
+                  <input className="flex-1 min-h-12 rounded-md bg-ivory text-ink px-3" value={newName} onChange={(e) => setNewName(e.target.value)} />
+                  <Btn onClick={() => rename(g)}>Rename</Btn>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <Btn variant={g.hidden_on_tv ? 'gold' : 'dark'} onClick={() => update(g, { hidden_on_tv: !g.hidden_on_tv }, g.hidden_on_tv ? `${g.name} is visible again.` : `${g.name} now shows as "Hidden guest".`)}>
+                    {g.hidden_on_tv ? 'Show name' : 'Hide name'}
+                  </Btn>
+                  <ConfirmBtn onConfirm={() => update(g, { reset_pin: true }, `PIN cleared. ${g.name} picks a new one next time they sign in.`)} confirmText="Clear PIN?">Reset PIN</ConfirmBtn>
+                  <ConfirmBtn variant="red" onConfirm={() => remove(g)} confirmText="Remove + picks?">Remove</ConfirmBtn>
+                </div>
+                <p className="text-xs text-muted">Hide name: still plays and can win, but shows as "Hidden guest" on the TV and leaderboard.</p>
               </div>
             )}
           </li>

@@ -28,7 +28,7 @@ async function req(path: string, init: RequestInit & { token?: string; admin?: b
 }
 
 async function join(name: string) {
-  const r = await req('/api/join', { json: { name } });
+  const r = await req('/api/join', { json: { name, pin: '1234' } });
   return r.data.token as string;
 }
 
@@ -59,13 +59,33 @@ describe('join', () => {
     expect(t).toBeTruthy();
     const me = await req('/api/me', { token: t });
     expect(me.data.guest.name).toBe('Mike Smith');
-    const dup = await req('/api/join', { json: { name: 'mike smith' } });
-    expect(dup.data).toEqual({ exists: true, name: 'Mike Smith' });
-    const resumed = await req('/api/join', { json: { name: 'MIKE SMITH', resume: true } });
+    const dup = await req('/api/join', { json: { name: 'mike smith', pin: '9999' } });
+    expect(dup.data).toEqual({ exists: true, name: 'Mike Smith', has_pin: true });
+    // signing back in needs the right PIN
+    expect((await req('/api/join', { json: { name: 'MIKE SMITH', resume: true, pin: '0000' } })).status).toBe(401);
+    expect((await req('/api/join', { json: { name: 'MIKE SMITH', resume: true } })).status).toBe(401);
+    const resumed = await req('/api/join', { json: { name: 'MIKE SMITH', resume: true, pin: '1234' } });
     expect(resumed.data.guest.id).toBe(me.data.guest.id);
     // both phones stay signed in
     expect((await req('/api/me', { token: t })).status).toBe(200);
     expect((await req('/api/me', { token: resumed.data.token })).status).toBe(200);
+  });
+  it('requires a 4-digit PIN, locks out PIN guessing, and admin can reset it', async () => {
+    expect((await req('/api/join', { json: { name: 'Nina' } })).data.error).toBe('pin_required');
+    expect((await req('/api/join', { json: { name: 'Nina', pin: '12a4' } })).data.error).toBe('pin_required');
+    expect((await req('/api/join', { json: { name: 'Nina', pin: '4321' } })).status).toBe(200);
+    for (let i = 0; i < 8; i++) await req('/api/join', { json: { name: 'Nina', resume: true, pin: String(1000 + i) } });
+    const locked = await req('/api/join', { json: { name: 'Nina', resume: true, pin: '4321' } });
+    expect(locked.data.error).toBe('too_many_pin_tries');
+    const guests = (await req('/api/admin/guests', { admin: true })).data.guests;
+    const nina = guests.find((g: any) => g.name === 'Nina');
+    expect(nina.has_pin).toBe(true);
+    await req(`/api/admin/guests/${nina.id}`, { method: 'PUT', admin: true, json: { reset_pin: true } });
+    // after a reset, the next sign-in sets a new PIN
+    const back = await req('/api/join', { json: { name: 'Nina', resume: true, pin: '5555' } });
+    expect(back.status).toBe(200);
+    expect((await req('/api/join', { json: { name: 'Nina', resume: true, pin: '4321' } })).status).toBe(401);
+    expect((await req('/api/join', { json: { name: 'Nina', resume: true, pin: '5555' } })).status).toBe(200);
   });
   it('rejects bad names and bad tokens', async () => {
     expect((await req('/api/join', { json: { name: '   ' } })).status).toBe(400);
@@ -289,6 +309,30 @@ describe('payout modes', () => {
     const p = computePayout(ranked, { mode: 'top3', buyInCents: 1999, split: [60, 30, 10], tiebreakerKnown: true });
     expect(p.winners.map((w) => [w.name, w.amount_cents])).toEqual([['A', 5998], ['B', 2998], ['C', 999]]);
     expect(p.winners.reduce((s, w) => s + w.amount_cents, 0)).toBe(5 * 1999);
+  });
+});
+
+describe('hide from TV and winner reveal', () => {
+  it('hides a name on public boards but keeps scoring; reveal toggles', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    const t = await join('Rude Name'); await join('Nice Name');
+    const q = (await questions(t))[0];
+    await req(`/api/picks/${q.id}`, { method: 'PUT', token: t, json: { option_id: q.options[0].id } });
+    await req(`/api/admin/questions/${q.id}/resolve`, { admin: true, json: { option_id: q.options[0].id } });
+    const g = (await req('/api/admin/guests', { admin: true })).data.guests.find((x: any) => x.name === 'Rude Name');
+    await req(`/api/admin/guests/${g.id}`, { method: 'PUT', admin: true, json: { hidden_on_tv: true } });
+    const b = await board();
+    expect(JSON.stringify(b)).not.toContain('Rude Name');
+    const row = b.leaderboard.find((r: any) => r.guest_id === g.id);
+    expect(row).toMatchObject({ name: 'Hidden guest', hidden: true, rank: 1 });
+    expect(row.points).toBeGreaterThan(0);
+    expect(b.feed.find((f: any) => f.id === q.id).correct_count).toBe(1);
+    expect(b.reveal).toBe(false);
+    await req('/api/admin/reveal', { admin: true, json: { show: true } });
+    expect((await board()).reveal).toBe(true);
+    await req('/api/admin/reveal', { admin: true, json: { show: false } });
+    expect((await board()).reveal).toBe(false);
   });
 });
 

@@ -19,6 +19,7 @@ create table if not exists events (
   prize_paid_only boolean not null default true,
   lock_at timestamptz,
   tiebreaker_question_id uuid,
+  reveal_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -30,6 +31,8 @@ create table if not exists guests (
   paid boolean not null default false,
   paid_at timestamptz,
   joined_at timestamptz not null default now(),
+  pin_hash text,
+  hidden_on_tv boolean not null default false,
   unique (event_id, name_key)
 );
 

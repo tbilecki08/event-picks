@@ -56,6 +56,19 @@ Every push to `main` redeploys automatically.
 - [ ] Check the cell signal at the venue and where the TV will be.
 - [ ] End of night: **Settings → Export picks CSV / standings CSV** as a backup.
 
+## Night-of features
+
+- **PINs:** guests pick a 4-digit PIN when they join. Signing back in on another phone ("Is this you?") needs it. After 8 wrong tries, that name is locked for 15 minutes. An admin can **Reset PIN** (Guests → tap a name); the guest then picks a new one at their next sign-in.
+- **Hide name:** Guests → tap a name → **Hide name**. They keep playing and can still win, but show as "Hidden guest" on the TV and leaderboard. Use it for prank names.
+- **Just-settled celebration:** every time an admin confirms a result, the TV flashes it full screen for 8 seconds (answer, points, how many called it), and phones on the Live Board get a banner.
+- **Winner reveal:** Results tab → **🏆 End-of-night winner reveal**. It warns you if questions are still open or the tiebreaker is needed. Tap twice to play a drumroll on the TV, then the winner with confetti; phones show the payout too. You can hide it again.
+
+## Optional: Hyperdrive (faster database connections)
+
+Not required. Only worth it on Workers Paid (the free plan counts every database query against a 100,000/day limit).
+1. Cloudflare → **Hyperdrive** → **Create configuration**. Use Supabase's **Direct connection** string (Connect → Direct), **turn query caching off**, and create it.
+2. Send the configuration ID to whoever maintains the code. It goes in `wrangler.jsonc` as `"hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<id>" }]`. The Worker uses it automatically and falls back to `DATABASE_URL` without it.
+
 ## How scoring works
 
 - When a question locks (global time, its own hold-open time, or an admin tap), the app counts picks per option and freezes the points: `p = (n+1)/(N+k)`, `points = weight × clamp(round(10/p), 10, 100)`. A fixed-odds override uses `round(10 × multiplier × weight)` instead.

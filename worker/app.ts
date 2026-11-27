@@ -32,6 +32,7 @@ export interface EventRow {
   prize_paid_only: boolean;
   lock_at: string | Date | null;
   tiebreaker_question_id: string | null;
+  reveal_at?: string | Date | null;
 }
 
 type Vars = { db: Db; event: EventRow; guest?: { id: string; name: string } };
@@ -104,6 +105,24 @@ async function loadEvent(db: Db, slug: string): Promise<EventRow | null> {
   return e;
 }
 
+/** Bring an existing database up to date (columns added after the first setup). Runs once per isolate. */
+let schemaChecked = false;
+async function ensureSchema(db: Db) {
+  if (schemaChecked) return;
+  const [{ n }] = await db.q<{ n: number }>(
+    `select count(*)::int as n from information_schema.columns
+      where table_schema = 'public'
+        and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv'))
+          or (table_name = 'events' and column_name = 'reveal_at'))`,
+  );
+  if (n < 3) {
+    await db.q(`alter table guests add column if not exists pin_hash text`);
+    await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
+    await db.q(`alter table events add column if not exists reveal_at timestamptz`);
+  }
+  schemaChecked = true;
+}
+
 async function materialize(db: Db, eventId: string) {
   await db.q(`select materialize_locks($1)`, [eventId]);
 }
@@ -126,7 +145,7 @@ function publicEvent(e: EventRow) {
 // ---------------------------------------------------------------- board (shared by /live and /tv)
 async function buildBoard(db: Db, e: EventRow) {
   await materialize(db, e.id);
-  const [rows, qs, opts] = await Promise.all([
+  const [rows, qs, opts, hiddenRows] = await Promise.all([
     db.q<BoardRow>(`select * from leaderboard($1)`, [e.id]),
     db.q(
       `select id, category, prompt, type, sort, weight, status, locks_at, locked_at, resolved_at,
@@ -140,7 +159,10 @@ async function buildBoard(db: Db, e: EventRow) {
         where q.event_id = $1 and q.status <> 'draft' order by o.sort`,
       [e.id],
     ),
+    db.q<{ id: string }>(`select id from guests where event_id = $1 and hidden_on_tv`, [e.id]),
   ]);
+  const hidden = new Set(hiddenRows.map((h) => h.id));
+  const publicName = (id: string, name: string) => (hidden.has(id) ? 'Hidden guest' : name);
   const tbq = qs.find((q: any) => q.id === e.tiebreaker_question_id);
   const actual = tbq && tbq.status === 'resolved' && tbq.numeric_actual != null ? Number(tbq.numeric_actual) : null;
   const ranked = rankRows(rows, actual, e.prize_paid_only, e.lock_at);
@@ -171,6 +193,7 @@ async function buildBoard(db: Db, e: EventRow) {
       correct_label: q.status === 'resolved' ? correct?.label ?? null : null,
       correct_points: q.status === 'resolved' ? correct?.locked_points ?? null : null,
       correct_share: q.status === 'resolved' && correct && total ? Number(correct.locked_count) / total : null,
+      correct_count: q.status === 'resolved' && correct ? Number(correct.locked_count ?? 0) : null,
       numeric_actual: q.status === 'resolved' && q.type === 'numeric' ? Number(q.numeric_actual) : null,
     };
   });
@@ -185,10 +208,11 @@ async function buildBoard(db: Db, e: EventRow) {
     guests: ranked.length,
     paid_guests: ranked.filter((r) => r.paid).length,
     pot_cents: payout.pot_cents,
-    payout,
+    payout: { ...payout, winners: payout.winners.map((w) => ({ ...w, name: publicName(w.guest_id, w.name) })) },
+    reveal: e.reveal_at != null,
     leaderboard: ranked.map((r) => ({
-      guest_id: r.guest_id, name: r.name, points: r.points, correct: r.correct,
-      rank: r.rank, rank_label: r.rank_label, tied: r.tied, eligible: r.eligible,
+      guest_id: r.guest_id, name: publicName(r.guest_id, r.name), points: r.points, correct: r.correct,
+      rank: r.rank, rank_label: r.rank_label, tied: r.tied, eligible: r.eligible, hidden: hidden.has(r.guest_id),
     })),
     feed,
     recent,
@@ -214,6 +238,7 @@ export function createApp(
   app.use('/api/*', async (c, next) => {
     const exec = (() => { try { return c.executionCtx; } catch { return { waitUntil() {} }; } })();
     const db = getDb(c.env, exec as any);
+    await ensureSchema(db);
     const event = await loadEvent(db, c.env.EVENT_SLUG || 'christie-jonathan');
     if (!event) return c.json({ error: 'event_not_found' }, 500);
     c.set('db', db);
@@ -274,6 +299,9 @@ export function createApp(
   });
 
   // ================================================================ guests
+  const pinHash = async (env: Env, guestId: string, pin: string) => hmac(await sessionSecret(env), `pin:${guestId}:${pin}`);
+  const validPin = (p: unknown): p is string => typeof p === 'string' && /^\d{4}$/.test(p);
+
   app.post('/api/join', async (c) => {
     const db = c.var.db;
     const e = c.var.event;
@@ -283,18 +311,36 @@ export function createApp(
     // Generous: a whole venue may share one IP address.
     if (await rateLimited(db, `join:${ip(c)}`, 300, 600)) return c.json({ error: 'slow_down' }, 429);
 
-    let [g] = await db.q<{ id: string; name: string }>(
-      `select id, name from guests where event_id = $1 and name_key = $2`, [e.id, nameKey(name)],
+    let [g] = await db.q<{ id: string; name: string; pin_hash: string | null }>(
+      `select id, name, pin_hash from guests where event_id = $1 and name_key = $2`, [e.id, nameKey(name)],
     );
-    if (g && !b.resume) return c.json({ exists: true, name: g.name });
-    if (!g) {
+    if (g && !b.resume) return c.json({ exists: true, name: g.name, has_pin: Boolean(g.pin_hash) });
+
+    if (g) {
+      // Signing back in on another phone: the PIN proves it's really them.
+      const failKey = `pin-fail:${g.id}`;
+      if (g.pin_hash) {
+        if (await rateLimited(db, failKey, 8, 900, false)) return c.json({ error: 'too_many_pin_tries' }, 429);
+        if (!validPin(b.pin) || !safeEqual(await pinHash(c.env, g.id, b.pin), g.pin_hash)) {
+          await db.q(`insert into rate_hits (key) values ($1)`, [failKey]);
+          return c.json({ error: 'wrong_pin' }, 401);
+        }
+      } else {
+        // Joined before PINs existed (or the admin reset it): set one now.
+        if (!validPin(b.pin)) return c.json({ error: 'pin_required' }, 400);
+        await db.q(`update guests set pin_hash = $2 where id = $1`, [g.id, await pinHash(c.env, g.id, b.pin)]);
+        await audit(db, e.id, 'guest_pin_set', { id: g.id, name: g.name });
+      }
+    } else {
+      if (!validPin(b.pin)) return c.json({ error: 'pin_required' }, 400);
       const ins = await db.q<{ id: string; name: string }>(
         `insert into guests (event_id, name, name_key) values ($1, $2, $3)
          on conflict (event_id, name_key) do nothing returning id, name`,
         [e.id, name, nameKey(name)],
       );
-      if (!ins[0]) return c.json({ exists: true, name });
-      g = ins[0];
+      if (!ins[0]) return c.json({ exists: true, name, has_pin: true });
+      await db.q(`update guests set pin_hash = $2 where id = $1`, [ins[0].id, await pinHash(c.env, ins[0].id, b.pin)]);
+      g = { ...ins[0], pin_hash: 'set' };
     }
     const token = randomToken();
     await db.q(`insert into guest_sessions (token_hash, guest_id) values ($1, $2)`, [await sha256(token), g.id]);
@@ -302,7 +348,7 @@ export function createApp(
     setCookie(c, GUEST_COOKIE, token, {
       httpOnly: true, secure: secureCookies(c), sameSite: 'Lax', path: '/', maxAge: 60 * 60 * 24 * 60,
     });
-    return c.json({ guest: g, token });
+    return c.json({ guest: { id: g.id, name: g.name }, token });
   });
 
   app.get('/api/me', async (c) => {
@@ -786,7 +832,7 @@ export function createApp(
       `select count(*)::int as total from questions where event_id = $1 and status not in ('draft','void')`, [e.id],
     );
     const rows = await db.q(
-      `select g.id, g.name, g.paid, g.paid_at, g.joined_at,
+      `select g.id, g.name, g.paid, g.paid_at, g.joined_at, g.hidden_on_tv, (g.pin_hash is not null) as has_pin,
               (select count(*)::int from picks p join questions q on q.id = p.question_id
                 where p.guest_id = g.id and q.status not in ('draft','void')) as answered,
               exists (select 1 from picks p where p.guest_id = g.id and p.question_id = $2) as has_tiebreaker
@@ -814,6 +860,15 @@ export function createApp(
     if (typeof b.paid === 'boolean') {
       await db.q(`update guests set paid = $2, paid_at = case when $2 then now() else null end where id = $1`, [id, b.paid]);
       await audit(db, c.var.event.id, b.paid ? 'guest_paid' : 'guest_unpaid', { id, name: g.name });
+    }
+    if (typeof b.hidden_on_tv === 'boolean') {
+      await db.q(`update guests set hidden_on_tv = $2 where id = $1`, [id, b.hidden_on_tv]);
+      await audit(db, c.var.event.id, b.hidden_on_tv ? 'guest_hidden' : 'guest_unhidden', { id, name: g.name });
+    }
+    if (b.reset_pin === true) {
+      await db.q(`update guests set pin_hash = null where id = $1`, [id]);
+      await db.q(`delete from rate_hits where key = $1`, [`pin-fail:${id}`]);
+      await audit(db, c.var.event.id, 'guest_pin_reset', { id, name: g.name });
     }
     if (b.name !== undefined) {
       const name = normalizeName(b.name);
@@ -903,6 +958,18 @@ export function createApp(
     return c.json({ event: await loadEvent(db, e.slug) });
   });
 
+  // ---------------- winner reveal
+  admin.post('/reveal', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const b = await body(c);
+    const show = b.show === true;
+    await db.q(`update events set reveal_at = ${show ? 'now()' : 'null'} where id = $1`, [e.id]);
+    await audit(db, e.id, show ? 'winner_reveal' : 'winner_reveal_hide');
+    clearBoardCache();
+    return c.json({ ok: true, reveal: show });
+  });
+
   // ---------------- tools
   admin.get('/audit', async (c) => {
     const rows = await c.var.db.q(
@@ -967,6 +1034,7 @@ export function createApp(
       [e.id],
     );
     await db.q(`delete from rate_hits`);
+    await db.q(`update events set reveal_at = null where id = $1`, [e.id]);
     await audit(db, e.id, 'reset_event_data', { guests_removed: n });
     clearBoardCache();
     return c.json({ ok: true, guests_removed: n });

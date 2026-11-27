@@ -3,13 +3,31 @@ import { useNavigate } from 'react-router-dom';
 import { api, setToken, ApiError, money, fmtTime } from '../lib';
 import { Btn, Chip, type PublicEvent } from '../ui';
 
+function PinInput({ value, onChange, id, autoFocus }: { value: string; onChange: (v: string) => void; id: string; autoFocus?: boolean }) {
+  return (
+    <input
+      id={id}
+      value={value}
+      autoFocus={autoFocus}
+      onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 4))}
+      inputMode="numeric"
+      autoComplete="off"
+      pattern="[0-9]*"
+      placeholder="••••"
+      className="w-full min-h-14 rounded-md bg-ivory text-ink px-4 text-2xl tracking-[.6em] text-center font-bold placeholder:text-ink/30 outline-none focus:ring-2 ring-gold"
+    />
+  );
+}
+
 export default function Join() {
   const nav = useNavigate();
   const [event, setEvent] = useState<PublicEvent | null>(null);
   const [pot, setPot] = useState(0);
   const [me, setMe] = useState<{ name: string } | null>(null);
   const [name, setName] = useState('');
-  const [exists, setExists] = useState<string | null>(null);
+  const [pin, setPin] = useState('');
+  const [exists, setExists] = useState<{ name: string; has_pin: boolean } | null>(null);
+  const [resumePin, setResumePin] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -20,14 +38,20 @@ export default function Join() {
 
   async function submit(resume = false) {
     setErr('');
+    if (!resume && pin.length !== 4) { setErr('Pick a 4-digit PIN so you can sign back in on another phone.'); return; }
+    if (resume && resumePin.length !== 4) { setErr(exists?.has_pin ? 'Enter your 4-digit PIN.' : 'Choose a 4-digit PIN.'); return; }
     setBusy(true);
     try {
-      const d = await api('/api/join', { json: { name: resume ? exists : name, resume } });
-      if (d.exists) { setExists(d.name); return; }
+      const d = await api('/api/join', { json: resume ? { name: exists!.name, resume: true, pin: resumePin } : { name, pin } });
+      if (d.exists) { setExists({ name: d.name, has_pin: d.has_pin }); setResumePin(''); return; }
       setToken(d.token);
       nav('/play');
     } catch (e) {
-      setErr(e instanceof ApiError && e.code === 'invalid_name' ? 'Names need 1–40 characters.'
+      const code = e instanceof ApiError ? e.code : '';
+      setErr(code === 'invalid_name' ? 'Names need 1–40 characters.'
+        : code === 'wrong_pin' ? 'That PIN doesn’t match. Try again.'
+        : code === 'too_many_pin_tries' ? 'Too many wrong PINs. Ask the couple’s helper to reset it, or wait 15 minutes.'
+        : code === 'pin_required' ? 'Enter a 4-digit PIN.'
         : e instanceof ApiError && e.status === 429 ? 'Too many tries. Give it a minute.'
         : 'No signal at the table. Try again.');
     } finally { setBusy(false); }
@@ -65,15 +89,20 @@ export default function Join() {
         )}
 
         {exists ? (
-          <div className="rounded-md bg-ink-3 p-5 text-center space-y-3 pop">
+          <form className="rounded-md bg-ink-3 p-5 text-center space-y-3 pop" onSubmit={(e) => { e.preventDefault(); submit(true); }}>
             <p className="font-display text-xl">Is this you?</p>
-            <p className="text-sm text-muted">Someone already joined as <b className="text-ivory">{exists}</b>.</p>
-            <Btn className="w-full" disabled={busy} onClick={() => submit(true)}>Continue as {exists}</Btn>
-            <Btn variant="ghost" className="w-full" onClick={() => { setExists(null); setName(name + ' '); }}>
-              No, I'm a different {exists.split(' ')[0]}
+            <p className="text-sm text-muted">
+              Someone already joined as <b className="text-ivory">{exists.name}</b>.{' '}
+              {exists.has_pin ? 'Enter your PIN to sign back in.' : 'Choose a 4-digit PIN to sign back in.'}
+            </p>
+            <label className="sr-only" htmlFor="rpin">PIN</label>
+            <PinInput id="rpin" value={resumePin} onChange={setResumePin} autoFocus />
+            <Btn type="submit" className="w-full" disabled={busy || resumePin.length !== 4}>Continue as {exists.name}</Btn>
+            <Btn variant="ghost" className="w-full" onClick={() => { setExists(null); setErr(''); }}>
+              No, I'm a different {exists.name.split(' ')[0]}
             </Btn>
-            <p className="text-xs text-muted">Tip: add a last initial, like "{exists.split(' ')[0]} R."</p>
-          </div>
+            <p className="text-xs text-muted">Tip: add a last initial, like "{exists.name.split(' ')[0]} R."</p>
+          </form>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-3">
             <label className="block text-sm text-muted" htmlFor="name">{me ? 'Or join as someone new' : 'Your name'}</label>
@@ -86,7 +115,9 @@ export default function Join() {
               placeholder="First name + last initial"
               className="w-full min-h-14 rounded-md bg-ivory text-ink px-4 text-lg placeholder:text-ink/40 outline-none focus:ring-2 ring-gold"
             />
-            <Btn type="submit" className="w-full text-lg" disabled={busy || !name.trim()}>
+            <label className="block text-sm text-muted" htmlFor="pin">Pick a 4-digit PIN <span className="text-xs">(to sign back in on another phone)</span></label>
+            <PinInput id="pin" value={pin} onChange={setPin} />
+            <Btn type="submit" className="w-full text-lg" disabled={busy || !name.trim() || pin.length !== 4}>
               {busy ? 'Pulling up a chair…' : 'Take a seat'}
             </Btn>
           </form>
