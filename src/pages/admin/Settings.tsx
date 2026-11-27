@@ -100,7 +100,7 @@ export default function Settings() {
             <input className={input} value={f.fund_note} onChange={(e) => set('fund_note', e.target.value)} placeholder="Zelle christie@email.com" /></label>
         )}
         <label className="block text-xs text-muted">Payment note shown to guests
-          <input className={input} value={f.payment_note} onChange={(e) => set('payment_note', e.target.value)} placeholder="Venmo @christie-j or Zelle 555-0100" /></label>
+          <input className={input} value={f.payment_note} onChange={(e) => set('payment_note', e.target.value)} placeholder="Zelle 555-555-0100 (Christie)" /></label>
         <label className="flex items-center gap-3 min-h-12 text-sm">
           <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={f.prize_paid_only} onChange={(e) => set('prize_paid_only', e.target.checked)} />
           Only paid guests who joined before lock can win money
