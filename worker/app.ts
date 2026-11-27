@@ -30,6 +30,7 @@ export interface EventRow {
   payout_mode: PayoutMode;
   payout_split: number[];
   prize_paid_only: boolean;
+  couple_cut_pct: number;
   lock_at: string | Date | null;
   tiebreaker_question_id: string | null;
   reveal_at?: string | Date | null;
@@ -100,6 +101,7 @@ async function loadEvent(db: Db, slug: string): Promise<EventRow | null> {
   const [e] = await db.q<EventRow>(`select * from events where slug = $1`, [slug]);
   if (!e) return null;
   e.buy_in_cents = Number(e.buy_in_cents);
+  e.couple_cut_pct = Number(e.couple_cut_pct ?? 0);
   if (e.wedding_date instanceof Date) e.wedding_date = e.wedding_date.toISOString().slice(0, 10);
   e.payout_split = Array.isArray(e.payout_split) ? e.payout_split.map(Number) : [60, 30, 10];
   return e;
@@ -113,12 +115,13 @@ async function ensureSchema(db: Db) {
     `select count(*)::int as n from information_schema.columns
       where table_schema = 'public'
         and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv'))
-          or (table_name = 'events' and column_name = 'reveal_at'))`,
+          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct')))`,
   );
-  if (n < 3) {
+  if (n < 4) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table events add column if not exists reveal_at timestamptz`);
+    await db.q(`alter table events add column if not exists couple_cut_pct numeric not null default 0`);
   }
   schemaChecked = true;
 }
@@ -137,6 +140,7 @@ function publicEvent(e: EventRow) {
     payout_mode: e.payout_mode,
     payout_split: e.payout_split,
     prize_paid_only: e.prize_paid_only,
+    couple_cut_pct: e.couple_cut_pct,
     lock_at: e.lock_at,
     tiebreaker_question_id: e.tiebreaker_question_id,
   };
@@ -171,6 +175,7 @@ async function buildBoard(db: Db, e: EventRow) {
     buyInCents: e.buy_in_cents,
     split: e.payout_split,
     tiebreakerKnown: actual != null,
+    couplePct: e.couple_cut_pct,
   });
   const byQ = new Map<string, any[]>();
   for (const o of opts) {
@@ -929,6 +934,11 @@ export function createApp(
         f.payout_split = JSON.stringify(s);
       }
       if (b.prize_paid_only !== undefined) f.prize_paid_only = Boolean(b.prize_paid_only);
+      if (b.couple_cut_pct !== undefined) {
+        const n = Number(b.couple_cut_pct);
+        if (!(n >= 0 && n <= 100)) throw new Error('newlyweds_share_must_be_0_to_100');
+        f.couple_cut_pct = n;
+      }
       if (b.lock_at !== undefined) {
         if (b.lock_at === null || b.lock_at === '') f.lock_at = null;
         else {

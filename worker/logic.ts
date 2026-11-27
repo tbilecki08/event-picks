@@ -85,6 +85,8 @@ export type PayoutMode = 'winner_takes_all' | 'split_ties' | 'top3';
 export interface Payout {
   mode: PayoutMode;
   pot_cents: number;
+  couple_cents: number; // set aside for the newlyweds
+  prize_cents: number;  // what the winner(s) split
   provisional: boolean; // true while a tie for a paid slot depends on the tiebreaker
   winners: { guest_id: string; name: string; place: number; amount_cents: number }[];
 }
@@ -101,11 +103,14 @@ export function splitCents(total: number, weights: number[]): number[] {
 
 export function computePayout(
   ranked: RankedRow[],
-  opts: { mode: PayoutMode; buyInCents: number; split: number[]; tiebreakerKnown: boolean },
+  opts: { mode: PayoutMode; buyInCents: number; split: number[]; tiebreakerKnown: boolean; couplePct?: number },
 ): Payout {
-  const pot = ranked.filter((r) => r.paid).length * opts.buyInCents;
+  const total = ranked.filter((r) => r.paid).length * opts.buyInCents;
+  const pct = Math.min(100, Math.max(0, opts.couplePct ?? 0));
+  const couple = Math.round((total * pct) / 100);
+  const pot = total - couple; // the prize pool
   const el = ranked.filter((r) => r.eligible);
-  const base: Payout = { mode: opts.mode, pot_cents: pot, provisional: false, winners: [] };
+  const base: Payout = { mode: opts.mode, pot_cents: total, couple_cents: couple, prize_cents: pot, provisional: false, winners: [] };
   if (el.length === 0) return base;
 
   if (opts.mode === 'split_ties') {

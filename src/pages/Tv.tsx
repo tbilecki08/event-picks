@@ -74,6 +74,7 @@ export default function Tv() {
               <div className="text-muted uppercase tracking-[.3em] text-lg">The Pot</div>
               <div className="font-display font-black text-gold text-7xl leading-none">{money(b?.pot_cents ?? 0)}</div>
               <div className="text-muted text-xl mt-1">{b ? `${b.paid_guests} paid · ${modeLabel(b.event.payout_mode)}` : ''}</div>
+              {b && b.payout.couple_cents > 0 && <div className="text-gold text-xl">💍 {money(b.payout.couple_cents)} to the newlyweds</div>}
             </div>
           </header>
           <div className="rule my-3 text-2xl">♠ ♥ ♦ ♣</div>
@@ -227,7 +228,10 @@ function Reveal({ phase, b }: { phase: 'drum' | 'show'; b: Board }) {
                 ))}
               </div>
             )}
-            <div className="font-display italic text-4xl text-muted mt-14">Congratulations, {b.event.couple_names}!</div>
+            {b.payout.couple_cents > 0 && (
+              <div className="font-display text-5xl mt-12">💍 <span className="text-gold font-black">{money(b.payout.couple_cents)}</span> goes to the newlyweds</div>
+            )}
+            <div className="font-display italic text-4xl text-muted mt-10">Congratulations, {b.event.couple_names}!</div>
           </div>
         </>
       )}

@@ -20,6 +20,7 @@ create table if not exists events (
     check (payout_mode in ('winner_takes_all','split_ties','top3')),
   payout_split jsonb not null default '[60,30,10]',
   prize_paid_only boolean not null default true,
+  couple_cut_pct numeric not null default 0 check (couple_cut_pct >= 0 and couple_cut_pct <= 100),
   lock_at timestamptz,
   tiebreaker_question_id uuid,
   reveal_at timestamptz,

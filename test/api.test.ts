@@ -305,6 +305,12 @@ describe('payout modes', () => {
     const p = computePayout(ranked, { mode: 'split_ties', buyInCents: 2000, split: [60, 30, 10], tiebreakerKnown: false });
     expect(p.winners.map((w) => [w.name, w.amount_cents])).toEqual([['A', 5000], ['B', 5000]]);
   });
+  it('newlyweds share comes off the top; winners split the rest', () => {
+    const p = computePayout(ranked, { mode: 'split_ties', buyInCents: 2000, split: [60, 30, 10], tiebreakerKnown: true, couplePct: 25 });
+    expect([p.pot_cents, p.couple_cents, p.prize_cents]).toEqual([10000, 2500, 7500]);
+    expect(p.winners.map((w) => w.amount_cents)).toEqual([3750, 3750]);
+    expect(p.couple_cents + p.winners.reduce((s, w) => s + w.amount_cents, 0)).toBe(p.pot_cents);
+  });
   it('top3 with odd cents', () => {
     const p = computePayout(ranked, { mode: 'top3', buyInCents: 1999, split: [60, 30, 10], tiebreakerKnown: true });
     expect(p.winners.map((w) => [w.name, w.amount_cents])).toEqual([['A', 5998], ['B', 2998], ['C', 999]]);
@@ -329,6 +335,11 @@ describe('hide from TV and winner reveal', () => {
     expect(row.points).toBeGreaterThan(0);
     expect(b.feed.find((f: any) => f.id === q.id).correct_count).toBe(1);
     expect(b.reveal).toBe(false);
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { couple_cut_pct: 50 } });
+    expect((await req('/api/admin/settings', { method: 'PUT', admin: true, json: { couple_cut_pct: 150 } })).status).toBe(400);
+    await req('/api/admin/guests/' + g.id, { method: 'PUT', admin: true, json: { paid: true } });
+    const bb = await board();
+    expect([bb.payout.pot_cents, bb.payout.couple_cents, bb.payout.winners[0].amount_cents]).toEqual([2000, 1000, 1000]);
     await req('/api/admin/reveal', { admin: true, json: { show: true } });
     expect((await board()).reveal).toBe(true);
     await req('/api/admin/reveal', { admin: true, json: { show: false } });

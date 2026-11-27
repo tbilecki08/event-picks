@@ -41,6 +41,7 @@ export default function Live() {
               <div className="text-gold font-bold">{money(w.amount_cents)}</div>
             </div>
           ))}
+          {b.payout.couple_cents > 0 && <p className="mt-3 text-sm">💍 Plus <b className="text-gold">{money(b.payout.couple_cents)}</b> to the newlyweds</p>}
           {myRow && b.payout.winners.some((w) => w.guest_id === myRow.guest_id) && <p className="mt-3 font-display text-xl text-gold">That's you! Find the couple to collect.</p>}
         </div>
       )}

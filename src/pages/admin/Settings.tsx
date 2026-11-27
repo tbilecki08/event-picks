@@ -18,6 +18,7 @@ export default function Settings() {
     payout_mode: event.payout_mode,
     split: event.payout_split.map(String),
     prize_paid_only: event.prize_paid_only,
+    couple_cut_pct: String((event as any).couple_cut_pct ?? 0),
     lock_at: isoToLocalInput(event.lock_at, tz),
   });
   const [msg, setMsg] = useState('');
@@ -35,6 +36,7 @@ export default function Settings() {
           couple_names: f.couple_names, wedding_date: f.wedding_date || null, timezone: f.timezone,
           buy_in_cents: Math.round(Number(f.buy_in) * 100), payment_note: f.payment_note,
           payout_mode: f.payout_mode, payout_split: f.split.map(Number), prize_paid_only: f.prize_paid_only,
+          couple_cut_pct: Number(f.couple_cut_pct || 0),
           lock_at: localInputToIso(f.lock_at, f.timezone),
         },
       });
@@ -84,6 +86,8 @@ export default function Settings() {
             ))}
           </div>
         )}
+        <label className="block text-xs text-muted">Newlyweds' share of the pot (%). Set aside for the couple; the winner(s) split the rest. 0 = all to winners.
+          <input inputMode="decimal" className={input} value={f.couple_cut_pct} onChange={(e) => set('couple_cut_pct', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 25" /></label>
         <label className="block text-xs text-muted">Payment note shown to guests
           <input className={input} value={f.payment_note} onChange={(e) => set('payment_note', e.target.value)} placeholder="Venmo @christie-j or Zelle 555-0100" /></label>
         <label className="flex items-center gap-3 min-h-12 text-sm">

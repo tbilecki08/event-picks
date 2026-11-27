@@ -11,6 +11,7 @@ export interface PublicEvent {
   payout_mode: 'winner_takes_all' | 'split_ties' | 'top3';
   payout_split: number[];
   prize_paid_only: boolean;
+  couple_cut_pct: number;
   lock_at: string | null;
   tiebreaker_question_id: string | null;
 }
@@ -27,7 +28,7 @@ export interface Board {
   guests: number;
   paid_guests: number;
   pot_cents: number;
-  payout: { mode: string; pot_cents: number; provisional: boolean; winners: { guest_id: string; name: string; place: number; amount_cents: number }[] };
+  payout: { mode: string; pot_cents: number; couple_cents: number; prize_cents: number; provisional: boolean; winners: { guest_id: string; name: string; place: number; amount_cents: number }[] };
   reveal: boolean;
   leaderboard: LeaderRow[];
   feed: FeedItem[];
@@ -91,6 +92,9 @@ export function InfoBanner({ event, pot }: { event: PublicEvent; pot: number }) 
           {event.payment_note && <> · {event.payment_note}</>}
         </div>
         <div className="text-muted text-xs">Pay outside the app. An admin ticks you off when it lands.</div>
+        {event.couple_cut_pct > 0 && (
+          <div className="text-gold text-xs mt-0.5">💍 {event.couple_cut_pct}% of the pot ({money(Math.round(pot * event.couple_cut_pct / 100))}) goes to the newlyweds</div>
+        )}
       </div>
       <div className="text-right">
         <div className="text-[10px] uppercase tracking-widest text-muted">Pot</div>
