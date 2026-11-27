@@ -24,13 +24,13 @@ Guests scan a QR code, type their name and make picks on 41 wedding props. Picks
 
 ### 2. Cloudflare: deploy from GitHub
 1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Import a repository** and pick `tbilecki08/wedding-prop-bets`.
-2. Project name: `wedding-prop-bets`. Build command: `npm run build`. Deploy command: `npx wrangler deploy`. Click **Deploy**.
+2. Project name: `cj` (renamed from wedding-prop-bets). Build command: `npm run build`. Deploy command: `npx wrangler deploy`. Click **Deploy**.
 3. Open the Worker → **Settings → Variables and Secrets** and add three **Secrets**:
    - `DATABASE_URL`: the Supabase string from step 1.4
    - `ADMIN_PASSCODE`: the passcode the couple and bridal party will share
    - `SESSION_SECRET`: any long random string (mash the keyboard, 40+ characters)
 4. Redeploy so the secrets take effect: **Deployments → … → Retry deployment**, or push any commit.
-5. Your link is shown on the Worker's page: `https://wedding-prop-bets.<your-subdomain>.workers.dev`.
+5. Your link is shown on the Worker's page: `https://cj.betevents.workers.dev`.
 
 Every push to `main` redeploys automatically.
 

@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "wedding-prop-bets",
+  "name": "cj",
   "main": "worker/index.ts",
   "workers_dev": true,
   // Keep variables added in the Cloudflare dashboard when GitHub pushes redeploy.
