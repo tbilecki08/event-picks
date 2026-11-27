@@ -12,7 +12,7 @@ export interface PublicEvent {
   payout_split: number[];
   prize_paid_only: boolean;
   couple_cut_pct: number;
-  gifts_enabled: boolean;
+  gifts_on: boolean;
   fund_note: string;
   lock_at: string | null;
   tiebreaker_question_id: string | null;

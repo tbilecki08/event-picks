@@ -353,6 +353,10 @@ describe('honeymoon fund gifts', () => {
     adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
     await req('/api/admin/settings', { method: 'PUT', admin: true, json: { couple_cut_pct: 10 } });
     const t = await join('Aunt Linda');
+    // off until an admin turns them on
+    expect((await req('/api/event')).data.event.gifts_on).toBe(false);
+    expect((await req('/api/gifts', { token: t, json: { amount_cents: 2500 } })).status).toBe(409);
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { gifts_on: true } });
     const g = (await req('/api/admin/guests', { admin: true })).data.guests[0];
     await req(`/api/admin/guests/${g.id}`, { method: 'PUT', admin: true, json: { paid: true } });
     expect((await req('/api/gifts', { token: t, json: { amount_cents: 50 } })).status).toBe(400);
@@ -377,7 +381,7 @@ describe('honeymoon fund gifts', () => {
     await req('/api/gifts/pledge', { method: 'DELETE', token: t });
     expect((await req('/api/gifts', { token: t })).data.gifts).toHaveLength(1);
     // gifts can be turned off
-    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { gifts_enabled: false } });
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { gifts_on: false } });
     expect((await req('/api/gifts', { token: t, json: { amount_cents: 1000 } })).status).toBe(409);
     const csv = await req('/api/admin/export/gifts.csv', { admin: true });
     expect(csv.data).toContain('Grandma Rose,100.00,received');

@@ -8,7 +8,13 @@ interface Gift { id: string; name: string; amount_cents: number; status: 'pledge
 interface Totals { received_cents: number; received_count: number; pledged_cents: number; pledged_count: number; pot_share_cents: number; fund_total_cents: number }
 
 export default function Fund() {
-  const { event } = useAdmin();
+  const { event, reload } = useAdmin();
+  const [toggling, setToggling] = useState(false);
+  async function setGifts(on: boolean) {
+    setToggling(true); setErr('');
+    try { await api('/api/admin/settings', { method: 'PUT', json: { gifts_on: on } }); reload(); }
+    catch (e) { setErr(errText(e)); } finally { setToggling(false); }
+  }
   const { data, refresh, setData } = usePoll(() => api<{ gifts: Gift[]; totals: Totals }>('/api/admin/gifts'), 10000);
   const [name, setName] = useState('');
   const [amt, setAmt] = useState('');
@@ -37,7 +43,18 @@ export default function Fund() {
   return (
     <div className="space-y-4">
       <h1 className="font-display text-2xl font-bold text-gold">💍 Honeymoon fund</h1>
-      {!event.gifts_enabled && <p className="text-sm text-orange-300">Guest gifts are turned off in Settings. You can still record gifts here.</p>}
+      <div className={cx('rounded-lg border-2 p-4 flex items-center gap-3', event.gifts_on ? 'border-gold bg-oxblood/40' : 'border-ivory/15 bg-ink-2')}>
+        <div className="flex-1">
+          <div className="font-semibold">Guest gifts are <span className={event.gifts_on ? 'text-gold' : 'text-muted'}>{event.gifts_on ? 'ON' : 'OFF'}</span></div>
+          <div className="text-xs text-muted">{event.gifts_on
+            ? 'Guests see a "Give to the honeymoon fund" card. Totally optional for them.'
+            : 'Guests don’t see any gift option. You can still record gifts below.'}</div>
+        </div>
+        <button role="switch" aria-checked={event.gifts_on} disabled={toggling} onClick={() => setGifts(!event.gifts_on)}
+          className={cx('relative w-16 h-9 rounded-full transition shrink-0', event.gifts_on ? 'bg-gold' : 'bg-ink-3 border border-ivory/20')}>
+          <span className={cx('absolute top-1 w-7 h-7 rounded-full bg-ivory shadow transition-all', event.gifts_on ? 'left-8' : 'left-1')} />
+        </button>
+      </div>
       <div className="grid grid-cols-3 gap-2 text-center">
         <Stat label="Fund total" value={money(t.fund_total_cents)} />
         <Stat label="Gifts received" value={`${money(t.received_cents)}`} sub={`${t.received_count} gift${t.received_count === 1 ? '' : 's'}`} />

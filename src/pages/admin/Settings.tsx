@@ -19,7 +19,7 @@ export default function Settings() {
     split: event.payout_split.map(String),
     prize_paid_only: event.prize_paid_only,
     couple_cut_pct: String((event as any).couple_cut_pct ?? 0),
-    gifts_enabled: event.gifts_enabled !== false,
+    gifts_on: event.gifts_on === true,
     fund_note: event.fund_note ?? '',
     lock_at: isoToLocalInput(event.lock_at, tz),
   });
@@ -39,7 +39,7 @@ export default function Settings() {
           buy_in_cents: Math.round(Number(f.buy_in) * 100), payment_note: f.payment_note,
           payout_mode: f.payout_mode, payout_split: f.split.map(Number), prize_paid_only: f.prize_paid_only,
           couple_cut_pct: Number(f.couple_cut_pct || 0),
-          gifts_enabled: f.gifts_enabled, fund_note: f.fund_note,
+          gifts_on: f.gifts_on, fund_note: f.fund_note,
           lock_at: localInputToIso(f.lock_at, f.timezone),
         },
       });
@@ -92,10 +92,10 @@ export default function Settings() {
         <label className="block text-xs text-muted">Honeymoon fund (% of the pot). Set aside for the couple; the winner(s) split the rest. Guests see the dollar amount. 0 = all to winners.
           <input inputMode="decimal" className={input} value={f.couple_cut_pct} onChange={(e) => set('couple_cut_pct', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 25" /></label>
         <label className="flex items-center gap-3 min-h-12 text-sm">
-          <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={f.gifts_enabled} onChange={(e) => set('gifts_enabled', e.target.checked)} />
-          Let guests give extra to the honeymoon fund
+          <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={f.gifts_on} onChange={(e) => set('gifts_on', e.target.checked)} />
+          Let guests give extra to the honeymoon fund (optional for them; also on the Fund tab)
         </label>
-        {f.gifts_enabled && (
+        {f.gifts_on && (
           <label className="block text-xs text-muted">Where honeymoon gifts go (leave blank to use the buy-in payment note)
             <input className={input} value={f.fund_note} onChange={(e) => set('fund_note', e.target.value)} placeholder="Venmo @christie-jonathan" /></label>
         )}

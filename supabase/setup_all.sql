@@ -21,7 +21,7 @@ create table if not exists events (
   payout_split jsonb not null default '[60,30,10]',
   prize_paid_only boolean not null default true,
   couple_cut_pct numeric not null default 0 check (couple_cut_pct >= 0 and couple_cut_pct <= 100),
-  gifts_enabled boolean not null default true,
+  gifts_on boolean not null default false,  -- guest gifts to the honeymoon fund: off until an admin turns them on
   fund_note text not null default '',
   lock_at timestamptz,
   tiebreaker_question_id uuid,

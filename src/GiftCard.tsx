@@ -18,7 +18,7 @@ export function GiftCard({ event, onChange }: { event: PublicEvent; onChange?: (
     const t = setInterval(() => { if (!document.hidden) load(); }, 30000);
     return () => clearInterval(t);
   }, []);
-  if (!event.gifts_enabled || !gifts) return null;
+  if (!event.gifts_on || !gifts) return null;
 
   const pledge = gifts.find((g) => g.status === 'pledged');
   const received = gifts.filter((g) => g.status === 'received');

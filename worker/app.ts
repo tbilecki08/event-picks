@@ -31,7 +31,7 @@ export interface EventRow {
   payout_split: number[];
   prize_paid_only: boolean;
   couple_cut_pct: number;
-  gifts_enabled: boolean;
+  gifts_on: boolean;
   fund_note: string;
   lock_at: string | Date | null;
   tiebreaker_question_id: string | null;
@@ -117,7 +117,7 @@ async function ensureSchema(db: Db) {
     `select count(*)::int as n from information_schema.columns
       where table_schema = 'public'
         and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv'))
-          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_enabled', 'fund_note')))`,
+          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note')))`,
   );
   const [{ g }] = await db.q<{ g: boolean }>(`select to_regclass('public.gifts') is not null as g`);
   if (n < 6 || !g) {
@@ -125,7 +125,7 @@ async function ensureSchema(db: Db) {
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table events add column if not exists reveal_at timestamptz`);
     await db.q(`alter table events add column if not exists couple_cut_pct numeric not null default 0`);
-    await db.q(`alter table events add column if not exists gifts_enabled boolean not null default true`);
+    await db.q(`alter table events add column if not exists gifts_on boolean not null default false`);
     await db.q(`alter table events add column if not exists fund_note text not null default ''`);
     for (const stmt of `create table if not exists gifts (
   id uuid primary key default gen_random_uuid(),
@@ -158,7 +158,7 @@ function publicEvent(e: EventRow) {
     payout_split: e.payout_split,
     prize_paid_only: e.prize_paid_only,
     couple_cut_pct: e.couple_cut_pct,
-    gifts_enabled: e.gifts_enabled !== false,
+    gifts_on: e.gifts_on === true,
     fund_note: e.fund_note ?? '',
     lock_at: e.lock_at,
     tiebreaker_question_id: e.tiebreaker_question_id,
@@ -526,7 +526,7 @@ export function createApp(
   app.post('/api/gifts', requireGuest, async (c) => {
     const db = c.var.db;
     const e = c.var.event;
-    if (e.gifts_enabled === false) return c.json({ error: 'gifts_off' }, 409);
+    if (e.gifts_on !== true) return c.json({ error: 'gifts_off' }, 409);
     const b = await body(c);
     const cents = Math.round(Number(b.amount_cents));
     if (!(cents >= 100 && cents <= 100000)) return c.json({ error: 'amount_1_to_1000_dollars' }, 400);
@@ -1005,7 +1005,7 @@ export function createApp(
         f.payout_split = JSON.stringify(s);
       }
       if (b.prize_paid_only !== undefined) f.prize_paid_only = Boolean(b.prize_paid_only);
-      if (b.gifts_enabled !== undefined) f.gifts_enabled = Boolean(b.gifts_enabled);
+      if (b.gifts_on !== undefined) f.gifts_on = Boolean(b.gifts_on);
       if (b.fund_note !== undefined) f.fund_note = String(b.fund_note).slice(0, 300);
       if (b.couple_cut_pct !== undefined) {
         const n = Number(b.couple_cut_pct);
