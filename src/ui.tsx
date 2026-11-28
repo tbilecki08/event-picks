@@ -14,6 +14,8 @@ export interface PublicEvent {
   couple_cut_pct: number;
   gifts_on: boolean;
   fund_note: string;
+  fun_only: boolean;
+  prize_note: string;
   lock_at: string | null;
   tiebreaker_question_id: string | null;
 }
@@ -85,7 +87,22 @@ export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode 
   );
 }
 
+/** What everyone is playing for, in for-fun-only mode. */
+export const prizeLabel = (e: PublicEvent) => e.prize_note?.trim() || 'Bragging rights';
+
 export function InfoBanner({ event, pot, fund }: { event: PublicEvent; pot: number; fund?: number }) {
+  if (event.fun_only) {
+    return (
+      <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm flex items-center gap-3">
+        <Chip value="🏆" size={34} />
+        <div className="flex-1 leading-snug">
+          <div>Playing for: <b className="text-gold">{prizeLabel(event)}</b></div>
+          <div className="text-muted text-xs">Free to play. No buy-in, no betting money, just points and glory.</div>
+          {fund != null && fund > 0 && <div className="text-gold text-xs mt-0.5">💍 Honeymoon fund so far: <b>{money(fund)}</b></div>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm flex items-center gap-3">
       <Chip value="$" size={34} />
@@ -142,5 +159,6 @@ export function NotJoined() {
   );
 }
 
+export const modeLabelFor = (e: PublicEvent) => (e.fun_only ? `Playing for ${prizeLabel(e).toLowerCase() === 'bragging rights' ? 'bragging rights' : prizeLabel(e)}` : modeLabel(e.payout_mode));
 export const modeLabel = (m: string) =>
   m === 'split_ties' ? 'Ties for first split the pot' : m === 'top3' ? 'Top 3 get paid' : 'Winner takes all';

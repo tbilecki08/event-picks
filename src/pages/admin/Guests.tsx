@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { api, usePoll, cx, money } from '../../lib';
 import { Btn, Loading } from '../../ui';
-import { errText } from './Admin';
+import { errText, useAdmin } from './Admin';
 import { ConfirmBtn } from './Queue';
 
 interface G { id: string; name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean }
 
 export default function Guests() {
+  const fun = useAdmin().event.fun_only;
   const { data, refresh, setData } = usePoll(() => api<{ guests: G[]; total_questions: number; buy_in_cents: number }>('/api/admin/guests'), 10000);
   const [filter, setFilter] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -42,11 +43,15 @@ export default function Guests() {
   return (
     <div className="space-y-3">
       <h1 className="font-display text-2xl font-bold text-gold">Guests ({data.guests.length})</h1>
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <Stat label="Paid" value={`${paid}`} />
-        <Stat label="Unpaid" value={`${data.guests.length - paid}`} />
-        <Stat label="Pot" value={money(paid * data.buy_in_cents)} />
-      </div>
+      {fun ? (
+        <p className="text-sm text-muted">For fun only: no buy-ins to track.</p>
+      ) : (
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <Stat label="Paid" value={`${paid}`} />
+          <Stat label="Unpaid" value={`${data.guests.length - paid}`} />
+          <Stat label="Pot" value={money(paid * data.buy_in_cents)} />
+        </div>
+      )}
       <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search names"
         className="w-full min-h-12 rounded-md bg-ivory text-ink px-3" />
       {err && <p className="text-sm text-red-300">{err}</p>}
@@ -55,10 +60,10 @@ export default function Guests() {
         {shown.map((g) => (
           <li key={g.id} className="rounded-md bg-ink-2 border border-ivory/10 p-2">
             <div className="flex items-center gap-2">
-              <button onClick={() => togglePaid(g)}
+              {!fun && <button onClick={() => togglePaid(g)}
                 className={cx('min-h-12 w-20 rounded-md font-bold text-sm border-2', g.paid ? 'bg-gold text-ink border-gold' : 'border-ivory/30 text-muted')}>
                 {g.paid ? '✓ Paid' : 'Unpaid'}
-              </button>
+              </button>}
               <button className="flex-1 text-left" onClick={() => { setRenaming(renaming === g.id ? null : g.id); setNewName(g.name); }}>
                 <div className="font-semibold">
                   {g.name}
@@ -67,7 +72,7 @@ export default function Guests() {
                 <div className="text-xs text-muted">
                   {g.answered}/{data.total_questions} picks
                   {!g.has_tiebreaker && <span className="text-gold"> · no tiebreaker</span>}
-                  {!g.joined_before_lock && <span> · joined after lock</span>}
+                  {!fun && !g.joined_before_lock && <span> · joined after lock</span>}
                   {!g.has_pin && <span> · no PIN</span>}
                 </div>
               </button>

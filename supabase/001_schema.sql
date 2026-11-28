@@ -20,6 +20,8 @@ create table if not exists events (
   couple_cut_pct numeric not null default 0 check (couple_cut_pct >= 0 and couple_cut_pct <= 100),
   gifts_on boolean not null default false,  -- guest gifts to the honeymoon fund: off until an admin turns them on
   fund_note text not null default '',
+  fun_only boolean not null default false,  -- no buy-in, pot or payouts; play for points (and an optional host prize)
+  prize_note text not null default '',      -- e.g. 'A bottle of champagne' (shown in for-fun-only mode)
   lock_at timestamptz,
   tiebreaker_question_id uuid,
   reveal_at timestamptz,

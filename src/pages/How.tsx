@@ -49,11 +49,11 @@ export default function How() {
         <ol className="list-decimal pl-5 space-y-1 text-[15px]">
           <li>Guess what will happen at the wedding (Will the groom cry? Will the bouquet hit the floor?).</li>
           <li>Right guesses earn points. Guesses that fewer people made earn <b>more</b> points.</li>
-          <li>Most points at the end of the night wins{e.buy_in_cents > 0 ? ' the pot' : ''}. Wrong guesses never cost you anything.</li>
+          <li>Most points at the end of the night wins{e.fun_only ? (e.prize_note ? ` ${e.prize_note}` : ' bragging rights') : e.buy_in_cents > 0 ? ' the pot' : ''}. Wrong guesses never cost you anything.</li>
         </ol>
       </div>
 
-      <Section n={1} title="Joining and paying in">
+      <Section n={1} title={e.fun_only ? 'Joining' : 'Joining and paying in'}>
         <p>Type your name and pick a 4-digit PIN. The PIN only matters if you need to sign in again on a different phone.</p>
         {e.buy_in_cents > 0 ? (
           <>
@@ -68,7 +68,7 @@ export default function How() {
             )}
             <p>The most you can ever spend is the buy-in. There's nothing else to pay and no way to owe money.</p>
           </>
-        ) : <p>It's free to play.</p>}
+        ) : <p>It's free to play. There's no buy-in and no betting money. {e.fun_only && <>You're playing for <b className="text-gold">{e.prize_note || 'bragging rights'}</b>.</>}</p>}
       </Section>
 
       <Section n={2} title="Making your picks">
@@ -121,6 +121,11 @@ export default function How() {
         <p>If two or more people tie, the <b>ceremony-length guess</b> decides it: whoever is closest to the real number of minutes <b>without going over</b> wins. If everyone guessed over, the closest guess wins. If it's still a tie, whoever entered their guess first wins.</p>
       </Section>
 
+      {e.fun_only && e.gifts_on && (
+        <Section n={6} title="The honeymoon fund">
+          <p>The game itself is free. If you'd like, you can give a little extra straight to the couple's honeymoon fund. It's completely optional and has nothing to do with points.</p>
+        </Section>
+      )}
       {e.buy_in_cents > 0 && (
         <Section n={6} title="Where the money goes">
           <p>The pot is simply everyone's buy-ins added together: <b className="text-gold">{money(e.buy_in_cents)}</b> × the number of paid guests.
@@ -150,8 +155,8 @@ export default function How() {
 
       <section className="rounded-lg bg-ink-2 border border-ivory/10 p-5 space-y-3">
         <h2 className="font-display text-xl font-bold text-gold">Quick questions</h2>
-        <Faq q="Do I have to pay to play?" a={e.buy_in_cents > 0 ? 'No. Anyone can play for fun. You only need to pay the buy-in if you want a shot at the prize.' : 'No, it’s free.'} />
-        <Faq q="Can I lose more than the buy-in?" a="No. Wrong answers are worth 0 points. The buy-in is the only money involved." />
+        <Faq q="Do I have to pay to play?" a={e.buy_in_cents > 0 ? 'No. Anyone can play for fun. You only need to pay the buy-in if you want a shot at the prize.' : 'No, it’s free. There’s no betting money at all.'} />
+        {e.buy_in_cents > 0 && <Faq q="Can I lose more than the buy-in?" a="No. Wrong answers are worth 0 points. The buy-in is the only money involved." />}
         <Faq q="I joined late. Can I still play?" a="Yes. You can answer anything still open and follow the leaderboard. Questions that already locked can't be picked." />
         <Faq q="My phone died. What now?" a="Open the link on any phone, type the same name, and enter your PIN. All your picks will be there. If you forgot the PIN, ask a helper to reset it." />
         <Faq q="Can anyone see my picks?" a="Not before a question locks. Afterwards, everyone sees how the crowd split (for example, 62% said Yes), but never who picked what." />

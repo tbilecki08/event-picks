@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, setToken, ApiError, money, fmtTime } from '../lib';
-import { Btn, Chip, type PublicEvent } from '../ui';
+import { Btn, Chip, prizeLabel, type PublicEvent } from '../ui';
 
 function PinInput({ value, onChange, id, autoFocus }: { value: string; onChange: (v: string) => void; id: string; autoFocus?: boolean }) {
   return (
@@ -127,7 +127,7 @@ export default function Join() {
         <Link to="/how" className="block text-center text-gold underline underline-offset-4">See how it works</Link>
         {event && (
           <p className="text-center text-xs text-muted leading-relaxed">
-            Buy-in {money(event.buy_in_cents)} · Pot so far {money(pot)}
+            {event.fun_only ? <>Free to play · Playing for {prizeLabel(event).toLowerCase() === 'bragging rights' ? 'bragging rights' : prizeLabel(event)}</> : <>Buy-in {money(event.buy_in_cents)} · Pot so far {money(pot)}</>}
             {event.lock_at && <><br />Picks lock {fmtTime(event.lock_at, event.timezone, true)}</>}
           </p>
         )}

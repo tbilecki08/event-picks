@@ -160,7 +160,7 @@ function RevealCard({ b, pending, open, onDone }: { b: Board; pending: number; o
     open > 0 && `${plural(open, 'question')} still open`,
     pending > 0 && `${plural(pending, 'question')} not settled yet`,
     b.payout.provisional && 'tied at the top: enter the tiebreaker first',
-    b.paid_guests === 0 && 'nobody is marked paid',
+    !b.event.fun_only && b.paid_guests === 0 && 'nobody is marked paid',
   ].filter(Boolean) as string[];
   if (b.reveal) {
     return (
@@ -174,14 +174,14 @@ function RevealCard({ b, pending, open, onDone }: { b: Board; pending: number; o
   return (
     <div className="rounded-lg border border-gold/40 bg-ink-2 p-4 space-y-3">
       <button className="w-full flex items-center text-left" onClick={() => setExpanded(!expanded)}>
-        <span className="flex-1 font-display text-lg text-gold">🏆 End-of-night winner reveal</span>
+        <span className="flex-1 font-display text-lg text-gold">🏆 End-of-night {b.event.fun_only ? 'champion' : 'winner'} reveal</span>
         <span className="text-muted">{expanded ? '▲' : '▼'}</span>
       </button>
       {expanded && (
         <>
           <ul className="text-sm space-y-1">
             {b.payout.winners.map((w) => (
-              <li key={w.guest_id} className="flex justify-between"><span>{w.place}. {w.name}</span><b className="text-gold">{money(w.amount_cents)}</b></li>
+              <li key={w.guest_id} className="flex justify-between"><span>{w.place}. {w.name}</span>{w.amount_cents > 0 && <b className="text-gold">{money(w.amount_cents)}</b>}</li>
             ))}
             {b.payout.winners.length === 0 && <li className="text-muted">No eligible winner yet.</li>}
             {b.fund.total_cents > 0 && <li className="flex justify-between"><span>💍 Honeymoon fund</span><b className="text-gold">{money(b.fund.total_cents)}</b></li>}

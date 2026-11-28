@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { api, usePoll, money, pct } from '../lib';
-import { Chip, modeLabel, type Board, type FeedItem } from '../ui';
+import { Chip, modeLabel, prizeLabel, type Board, type FeedItem } from '../ui';
 import { useNewResult } from './Live';
 
 const W = 1920, H = 1080, ROW = 64;
@@ -71,9 +71,19 @@ export default function Tv() {
               </h1>
             </div>
             <div className="text-right">
-              <div className="text-muted uppercase tracking-[.3em] text-lg">The Pot</div>
-              <div className="font-display font-black text-gold text-7xl leading-none">{money(b?.pot_cents ?? 0)}</div>
-              <div className="text-muted text-xl mt-1">{b ? `${b.paid_guests} paid · ${modeLabel(b.event.payout_mode)}` : ''}</div>
+              {b?.event.fun_only ? (
+                <>
+                  <div className="text-muted uppercase tracking-[.3em] text-lg">Playing for</div>
+                  <div className="font-display font-black text-gold text-6xl leading-tight max-w-[700px] truncate">{prizeLabel(b.event)}</div>
+                  <div className="text-muted text-xl mt-1">{b.guests} playing · free to play</div>
+                </>
+              ) : (
+                <>
+                  <div className="text-muted uppercase tracking-[.3em] text-lg">The Pot</div>
+                  <div className="font-display font-black text-gold text-7xl leading-none">{money(b?.pot_cents ?? 0)}</div>
+                  <div className="text-muted text-xl mt-1">{b ? `${b.paid_guests} paid · ${modeLabel(b.event.payout_mode)}` : ''}</div>
+                </>
+              )}
               {b && b.fund.total_cents > 0 && <div className="text-gold text-xl">💍 {money(b.fund.total_cents)} honeymoon fund</div>}
             </div>
           </header>
@@ -219,12 +229,14 @@ function Reveal({ phase, b }: { phase: 'drum' | 'show'; b: Board }) {
         <>
           <Confetti n={140} />
           <div className="relative text-center">
-            <div className="text-gold tracking-[.6em] uppercase text-3xl">🏆 Tonight's big winner{w.length > 1 && b.payout.mode !== 'top3' ? 's' : ''}</div>
+            <div className="text-gold tracking-[.6em] uppercase text-3xl">🏆 {b.event.fun_only ? "Tonight's champion" : "Tonight's big winner"}{w.length > 1 && b.payout.mode !== 'top3' ? 's' : ''}</div>
             {w.length === 0 && <div className="font-display text-7xl mt-10">No eligible winner</div>}
             {(b.payout.mode === 'top3' ? w.slice(0, 1) : w).map((x) => (
               <div key={x.guest_id} className="mt-6 slam">
                 <div className="font-display font-black text-[170px] leading-none">{x.name}</div>
-                <div className="font-display font-black text-gold text-9xl mt-6">{money(x.amount_cents)}</div>
+                {x.amount_cents > 0
+                  ? <div className="font-display font-black text-gold text-9xl mt-6">{money(x.amount_cents)}</div>
+                  : b.event.fun_only && b.event.prize_note ? <div className="font-display font-black text-gold text-7xl mt-8">wins {b.event.prize_note.replace(/^(A|An|The) /, (m) => m.toLowerCase())}</div> : null}
                 <div className="text-4xl text-muted mt-4">{b.leaderboard.find((r) => r.guest_id === x.guest_id)?.points ?? ''} points</div>
               </div>
             ))}

@@ -20,6 +20,8 @@ export default function Settings() {
     prize_paid_only: event.prize_paid_only,
     couple_cut_pct: String((event as any).couple_cut_pct ?? 0),
     gifts_on: event.gifts_on === true,
+    fun_only: (event as any).fun_only === true,
+    prize_note: (event as any).prize_note ?? '',
     fund_note: event.fund_note ?? '',
     lock_at: isoToLocalInput(event.lock_at, tz),
   });
@@ -40,6 +42,7 @@ export default function Settings() {
           payout_mode: f.payout_mode, payout_split: f.split.map(Number), prize_paid_only: f.prize_paid_only,
           couple_cut_pct: Number(f.couple_cut_pct || 0),
           gifts_on: f.gifts_on, fund_note: f.fund_note,
+          fun_only: f.fun_only, prize_note: f.prize_note,
           lock_at: localInputToIso(f.lock_at, f.timezone),
         },
       });
@@ -71,6 +74,18 @@ export default function Settings() {
         <label className="block text-xs text-muted">Global lock time ({f.timezone}). Suggested: just before the ceremony starts.
           <input type="datetime-local" className={input} value={f.lock_at} onChange={(e) => set('lock_at', e.target.value)} /></label>
         {event.lock_at && <p className="text-xs text-muted">Currently: {fmtTime(event.lock_at, tz, true)}</p>}
+        <div className={f.fun_only ? 'rounded-lg border-2 border-gold bg-oxblood/40 p-3 space-y-2' : 'rounded-lg border border-ivory/15 p-3 space-y-2'}>
+          <label className="flex items-center gap-3 min-h-12 text-sm font-semibold">
+            <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={f.fun_only} onChange={(e) => set('fun_only', e.target.checked)} />
+            For fun only (no buy-in, no pot, no payouts)
+          </label>
+          <p className="text-xs text-muted">Guests play for points and bragging rights. All money is hidden everywhere; turning this off brings your money settings back.</p>
+          {f.fun_only && (
+            <label className="block text-xs text-muted">Prize (optional), e.g. “A bottle of champagne”. Leave blank for bragging rights.
+              <input className={input} value={f.prize_note} maxLength={120} onChange={(e) => set('prize_note', e.target.value)} placeholder="Bragging rights" /></label>
+          )}
+        </div>
+        {!f.fun_only && <>
         <div className="grid grid-cols-2 gap-2">
           <label className="text-xs text-muted">Buy-in ($)
             <input inputMode="decimal" className={input} value={f.buy_in} onChange={(e) => set('buy_in', e.target.value.replace(/[^0-9.]/g, ''))} /></label>
@@ -105,6 +120,7 @@ export default function Settings() {
           <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={f.prize_paid_only} onChange={(e) => set('prize_paid_only', e.target.checked)} />
           Only paid guests who joined before lock can win money
         </label>
+        </>}
         <Btn className="w-full" onClick={save}>Save settings</Btn>
         {msg && <p className="text-sm text-gold">{msg}</p>}
         {err && <p className="text-sm text-red-300">{err}</p>}

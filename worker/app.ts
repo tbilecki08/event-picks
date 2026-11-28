@@ -33,6 +33,8 @@ export interface EventRow {
   couple_cut_pct: number;
   gifts_on: boolean;
   fund_note: string;
+  fun_only: boolean;
+  prize_note: string;
   lock_at: string | Date | null;
   tiebreaker_question_id: string | null;
   reveal_at?: string | Date | null;
@@ -104,6 +106,13 @@ async function loadEvent(db: Db, slug: string): Promise<EventRow | null> {
   if (!e) return null;
   e.buy_in_cents = Number(e.buy_in_cents);
   e.couple_cut_pct = Number(e.couple_cut_pct ?? 0);
+  e.fun_only = e.fun_only === true;
+  if (e.fun_only) {
+    // For fun only: no money in the game at all.
+    e.buy_in_cents = 0;
+    e.couple_cut_pct = 0;
+    e.prize_paid_only = false;
+  }
   if (e.wedding_date instanceof Date) e.wedding_date = e.wedding_date.toISOString().slice(0, 10);
   e.payout_split = Array.isArray(e.payout_split) ? e.payout_split.map(Number) : [60, 30, 10];
   return e;
@@ -117,16 +126,18 @@ async function ensureSchema(db: Db) {
     `select count(*)::int as n from information_schema.columns
       where table_schema = 'public'
         and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv'))
-          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note')))`,
+          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note')))`,
   );
   const [{ g }] = await db.q<{ g: boolean }>(`select to_regclass('public.gifts') is not null as g`);
-  if (n < 6 || !g) {
+  if (n < 8 || !g) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table events add column if not exists reveal_at timestamptz`);
     await db.q(`alter table events add column if not exists couple_cut_pct numeric not null default 0`);
     await db.q(`alter table events add column if not exists gifts_on boolean not null default false`);
     await db.q(`alter table events add column if not exists fund_note text not null default ''`);
+    await db.q(`alter table events add column if not exists fun_only boolean not null default false`);
+    await db.q(`alter table events add column if not exists prize_note text not null default ''`);
     for (const stmt of `create table if not exists gifts (
   id uuid primary key default gen_random_uuid(),
   event_id uuid not null references events(id) on delete cascade,
@@ -160,6 +171,8 @@ function publicEvent(e: EventRow) {
     couple_cut_pct: e.couple_cut_pct,
     gifts_on: e.gifts_on === true,
     fund_note: e.fund_note ?? '',
+    fun_only: e.fun_only === true,
+    prize_note: e.prize_note ?? '',
     lock_at: e.lock_at,
     tiebreaker_question_id: e.tiebreaker_question_id,
   };
@@ -190,7 +203,7 @@ async function buildBoard(db: Db, e: EventRow) {
   const tbq = qs.find((q: any) => q.id === e.tiebreaker_question_id);
   const actual = tbq && tbq.status === 'resolved' && tbq.numeric_actual != null ? Number(tbq.numeric_actual) : null;
   const ranked = rankRows(rows, actual, e.prize_paid_only, e.lock_at);
-  const payout = computePayout(ranked, {
+  const payout = e.fun_only ? funPayout(ranked, actual != null) : computePayout(ranked, {
     mode: e.payout_mode,
     buyInCents: e.buy_in_cents,
     split: e.payout_split,
@@ -260,6 +273,17 @@ async function giftTotals(db: Db, eventId: string) {
     [eventId],
   );
   return r;
+}
+
+/** For-fun-only: the champion(s) are everyone at rank 1; no money. */
+function funPayout(ranked: ReturnType<typeof rankRows>, tiebreakerKnown: boolean) {
+  const top = ranked.filter((r) => r.rank === 1);
+  return {
+    mode: 'winner_takes_all' as PayoutMode,
+    pot_cents: 0, couple_cents: 0, prize_cents: 0,
+    provisional: !tiebreakerKnown && top.length > 1,
+    winners: top.map((r) => ({ guest_id: r.guest_id, name: r.name, place: 1, amount_cents: 0 })),
+  };
 }
 
 // Short in-memory cache so 130 phones polling the board don't each hit the database.
@@ -970,7 +994,14 @@ export function createApp(
   });
 
   // ---------------- settings
-  admin.get('/settings', (c) => c.json({ event: c.var.event }));
+  admin.get('/settings', async (c) => {
+    // Raw values (not neutralised by fun-only mode) so turning it off restores the old money settings.
+    const [raw] = await c.var.db.q(`select * from events where id = $1`, [c.var.event.id]);
+    raw.buy_in_cents = Number(raw.buy_in_cents);
+    raw.couple_cut_pct = Number(raw.couple_cut_pct ?? 0);
+    if (raw.wedding_date instanceof Date) raw.wedding_date = raw.wedding_date.toISOString().slice(0, 10);
+    return c.json({ event: raw });
+  });
 
   admin.put('/settings', async (c) => {
     const db = c.var.db;
@@ -1006,6 +1037,8 @@ export function createApp(
       }
       if (b.prize_paid_only !== undefined) f.prize_paid_only = Boolean(b.prize_paid_only);
       if (b.gifts_on !== undefined) f.gifts_on = Boolean(b.gifts_on);
+      if (b.fun_only !== undefined) f.fun_only = Boolean(b.fun_only);
+      if (b.prize_note !== undefined) f.prize_note = String(b.prize_note).slice(0, 120);
       if (b.fund_note !== undefined) f.fund_note = String(b.fund_note).slice(0, 300);
       if (b.couple_cut_pct !== undefined) {
         const n = Number(b.couple_cut_pct);
@@ -1038,7 +1071,8 @@ export function createApp(
       await audit(db, e.id, 'settings_update', f);
     }
     clearBoardCache();
-    return c.json({ event: await loadEvent(db, e.slug) });
+    const [raw] = await db.q(`select * from events where id = $1`, [e.id]);
+    return c.json({ event: raw });
   });
 
   // ---------------- honeymoon fund gifts (admin side)

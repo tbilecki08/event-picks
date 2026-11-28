@@ -58,7 +58,7 @@ export default function Fund() {
       <div className="grid grid-cols-3 gap-2 text-center">
         <Stat label="Fund total" value={money(t.fund_total_cents)} />
         <Stat label="Gifts received" value={`${money(t.received_cents)}`} sub={`${t.received_count} gift${t.received_count === 1 ? '' : 's'}`} />
-        <Stat label="Share of pot" value={money(t.pot_share_cents)} sub={`${event.couple_cut_pct}%`} />
+        {event.fun_only ? <Stat label="Share of pot" value="—" sub="for fun only" /> : <Stat label="Share of pot" value={money(t.pot_share_cents)} sub={`${event.couple_cut_pct}%`} />}
       </div>
       {t.pledged_count > 0 && <p className="text-sm text-muted">{money(t.pledged_cents)} more promised by {t.pledged_count} guest{t.pledged_count === 1 ? '' : 's'}, waiting to be confirmed.</p>}
       {err && <p className="text-sm text-red-300">{err}</p>}

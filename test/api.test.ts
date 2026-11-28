@@ -388,6 +388,34 @@ describe('honeymoon fund gifts', () => {
   });
 });
 
+describe('for fun only', () => {
+  it('removes all money but keeps points, ranks, champions and gifts', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { couple_cut_pct: 20, gifts_on: true } });
+    const a = await join('Ana'), b = await join('Ben');
+    const q = (await questions(a))[0];
+    await req(`/api/picks/${q.id}`, { method: 'PUT', token: a, json: { option_id: q.options[0].id } });
+    await req(`/api/admin/questions/${q.id}/resolve`, { admin: true, json: { option_id: q.options[0].id } });
+    const g = (await req('/api/admin/guests', { admin: true })).data.guests.find((x: any) => x.name === 'Ben');
+    await req(`/api/admin/guests/${g.id}`, { method: 'PUT', admin: true, json: { paid: true } });
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { fun_only: true, prize_note: 'A bottle of champagne' } });
+    const bd = await board();
+    expect(bd.event).toMatchObject({ fun_only: true, buy_in_cents: 0, couple_cut_pct: 0, prize_note: 'A bottle of champagne' });
+    expect([bd.pot_cents, bd.payout.couple_cents, bd.fund.pot_share_cents]).toEqual([0, 0, 0]);
+    expect(bd.payout.winners).toEqual([expect.objectContaining({ name: 'Ana', amount_cents: 0 })]); // unpaid Ana can be champion
+    expect(bd.leaderboard.every((r: any) => r.eligible)).toBe(true);
+    await req('/api/gifts', { token: b, json: { amount_cents: 2000 } });
+    expect((await req('/api/gifts', { token: b })).data.gifts).toHaveLength(1);       // gifts still work
+    // admin still sees the real money settings, and turning fun-only off restores them
+    const raw = (await req('/api/admin/settings', { admin: true })).data.event;
+    expect([raw.buy_in_cents, raw.couple_cut_pct, raw.fun_only]).toEqual([2000, 20, true]);
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { fun_only: false } });
+    const back = await board();
+    expect([back.event.buy_in_cents, back.pot_cents]).toEqual([2000, 2000]);
+  });
+});
+
 describe('scale and reset', () => {
   it('130 guests x 41 questions: board builds quickly', async () => {
     await resetDb();

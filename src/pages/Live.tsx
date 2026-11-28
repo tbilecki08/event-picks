@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError, usePoll, money, pct, cx, getToken } from '../lib';
-import { Btn, Chip, GuestNav, InfoBanner, Loading, Title, modeLabel, type Board, type FeedItem, type LeaderRow } from '../ui';
+import { Btn, Chip, GuestNav, InfoBanner, Loading, Title, modeLabelFor, type Board, type FeedItem, type LeaderRow } from '../ui';
 import type { Question } from './Play';
 import { GiftCard } from '../GiftCard';
 
@@ -30,20 +30,20 @@ export default function Live() {
 
   return (
     <main className="max-w-md mx-auto pb-28 px-4 pt-6 space-y-6">
-      <Title sub={`${b.guests} at the table · ${modeLabel(b.event.payout_mode)}`}>The Odds Board</Title>
+      <Title sub={`${b.guests} at the table · ${modeLabelFor(b.event)}`}>The Odds Board</Title>
       <InfoBanner event={b.event} pot={b.pot_cents} fund={b.fund.total_cents} />
 
       {b.reveal && b.payout.winners.length > 0 && (
         <div className="deco rounded-lg bg-oxblood p-5 text-center pop">
-          <div className="text-xs tracking-[.4em] uppercase text-gold">The house pays out</div>
+          <div className="text-xs tracking-[.4em] uppercase text-gold">{b.event.fun_only ? "Tonight's champion" : 'The house pays out'}</div>
           {b.payout.winners.map((w) => (
             <div key={w.guest_id} className="mt-2">
               <div className="font-display text-3xl font-black">{w.place === 1 ? '🏆 ' : `${w.place}. `}{w.guest_id === me?.id ? me.name : w.name}</div>
-              <div className="text-gold font-bold">{money(w.amount_cents)}</div>
+              {w.amount_cents > 0 && <div className="text-gold font-bold">{money(w.amount_cents)}</div>}
             </div>
           ))}
           {b.fund.total_cents > 0 && <p className="mt-3 text-sm">💍 Plus <b className="text-gold">{money(b.fund.total_cents)}</b> for the honeymoon fund</p>}
-          {myRow && b.payout.winners.some((w) => w.guest_id === myRow.guest_id) && <p className="mt-3 font-display text-xl text-gold">That's you! Find the couple to collect.</p>}
+          {myRow && b.payout.winners.some((w) => w.guest_id === myRow.guest_id) && <p className="mt-3 font-display text-xl text-gold">{b.event.fun_only ? (b.event.prize_note ? 'That’s you! Find the couple to claim your prize.' : 'That’s you! Take a bow.') : 'That’s you! Find the couple to collect.'}</p>}
         </div>
       )}
       {toast && (
