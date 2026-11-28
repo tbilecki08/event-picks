@@ -23,10 +23,23 @@ create table if not exists events (
   fun_only boolean not null default false,  -- no buy-in, pot or payouts; play for points (and an optional host prize)
   prize_note text not null default '',      -- e.g. 'A bottle of champagne' (shown in for-fun-only mode)
   theme text not null default 'speakeasy',  -- speakeasy | midnight | emerald | rose
+  apple_pay_phone text not null default '',  -- Apple Cash: guests get a text to this number
+  pay_message text not null default '',      -- pre-filled text; {name} and {amount} are filled in
+  zelle_qr_at timestamptz,                   -- when the Zelle QR image was uploaded (null = none)
   lock_at timestamptz,
   tiebreaker_question_id uuid,
   reveal_at timestamptz,
   created_at timestamptz not null default now()
+);
+
+-- Uploaded images (the Zelle QR code from the bank app).
+create table if not exists event_images (
+  event_id uuid not null references events(id) on delete cascade,
+  kind text not null,
+  mime text not null,
+  data text not null,           -- base64
+  updated_at timestamptz not null default now(),
+  primary key (event_id, kind)
 );
 
 create table if not exists guests (
@@ -142,6 +155,7 @@ create index if not exists rate_hits_key_idx on rate_hits(key, created_at);
 -- Lock the tables down: only the server's database role uses them.
 alter table events enable row level security;
 alter table guests enable row level security;
+alter table event_images enable row level security;
 alter table guest_sessions enable row level security;
 alter table questions enable row level security;
 alter table options enable row level security;

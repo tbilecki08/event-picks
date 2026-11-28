@@ -479,6 +479,51 @@ describe('color themes', () => {
   });
 });
 
+describe('payment options', () => {
+  it('saves Apple Cash phone + message, serves the Zelle QR image, and hides both in fun-only mode', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    expect((await req('/api/admin/settings', { method: 'PUT', admin: true, json: { apple_pay_phone: '12' } })).status).toBe(400);
+    const r = await req('/api/admin/settings', { method: 'PUT', admin: true, json: { apple_pay_phone: '(555) 123-4567', pay_message: 'Buy-in {amount} from {name}' } });
+    expect(r.status).toBe(200);
+    expect(r.data.event.apple_pay_phone).toBe('+15551234567');
+    expect((await req('/api/pay/zelle-qr')).status).toBe(404);
+    expect((await req('/api/admin/pay/zelle-qr', { method: 'PUT', admin: true, json: { data_url: 'data:text/html;base64,PGI+' } })).status).toBe(400);
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    expect((await req('/api/admin/pay/zelle-qr', { method: 'PUT', json: { data_url: 'data:image/png;base64,' + png } })).status).toBe(401);
+    expect((await req('/api/admin/pay/zelle-qr', { method: 'PUT', admin: true, json: { data_url: 'data:image/png;base64,' + png } })).status).toBe(200);
+    let ev = (await req('/api/event')).data.event;
+    expect(ev.apple_pay_phone).toBe('+15551234567');
+    expect(ev.pay_message).toBe('Buy-in {amount} from {name}');
+    expect(ev.zelle_qr_at).toBeTruthy();
+    const img = await app.request('/api/pay/zelle-qr', {}, env());
+    expect(img.status).toBe(200);
+    expect(img.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await img.arrayBuffer()).slice(1, 4)).toEqual(new Uint8Array([80, 78, 71])); // "PNG"
+    // the polled board stays small: no image data in it
+    expect(JSON.stringify((await req('/api/board')).data)).not.toContain(png.slice(0, 20));
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { fun_only: true } });
+    ev = (await req('/api/event')).data.event;
+    expect(ev.apple_pay_phone).toBe('');
+    expect(ev.zelle_qr_at).toBeNull();
+    expect((await req('/api/pay/zelle-qr')).status).toBe(404);
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { fun_only: false } });
+    expect((await req('/api/admin/pay/zelle-qr', { method: 'DELETE', admin: true })).status).toBe(200);
+    expect((await req('/api/pay/zelle-qr')).status).toBe(404);
+  });
+
+  it('adds the payment columns to an older database automatically', async () => {
+    await resetDb();
+    await pg.exec(`drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at;`);
+    (await import('../worker/app')).resetSchemaCheck();
+    const ev = (await req('/api/event')).data.event;
+    expect(ev.apple_pay_phone).toBe('');
+    expect(ev.pay_message).toContain('{name}');
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    expect((await req('/api/admin/pay/zelle-qr', { method: 'DELETE', admin: true })).status).toBe(200);
+  });
+});
+
 describe('category ordering', () => {
   it('new and moved questions join the end of their category, for guests and admins', async () => {
     await resetDb();

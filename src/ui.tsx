@@ -1,6 +1,7 @@
 import { Link, NavLink } from 'react-router-dom';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { cx, money } from './lib';
+import { PayCard, hasPayOptions } from './PayCard';
 
 export interface PublicEvent {
   couple_names: string;
@@ -17,6 +18,9 @@ export interface PublicEvent {
   fun_only: boolean;
   prize_note: string;
   theme: string;
+  apple_pay_phone: string;
+  pay_message: string;
+  zelle_qr_at: string | null;
   lock_at: string | null;
   tiebreaker_question_id: string | null;
 }
@@ -92,6 +96,7 @@ export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode 
 export const prizeLabel = (e: PublicEvent) => e.prize_note?.trim() || 'Bragging rights';
 
 export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent; pot: number; fund?: number; guestName?: string }) {
+  const [showPay, setShowPay] = useState(false);
   if (event.fun_only) {
     return (
       <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm flex items-center gap-3">
@@ -105,24 +110,32 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
     );
   }
   return (
-    <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm flex items-center gap-3">
+    <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm">
+    <div className="flex items-center gap-3">
       <Chip value="$" size={34} />
       <div className="flex-1 leading-snug">
         <div>
           Buy-in <b className="text-gold">{money(event.buy_in_cents)}</b>
           {event.payment_note && <> · {event.payment_note}</>}
         </div>
+        {hasPayOptions(event) && (
+          <button onClick={() => setShowPay(!showPay)} className="mt-1.5 min-h-10 px-3 rounded-md bg-gold text-ink font-bold text-sm">
+            {showPay ? 'Hide payment options' : 'Pay my buy-in'}
+          </button>
+        )}
         <div className="mt-1 rounded bg-ink/40 border border-gold/30 px-2 py-1.5 text-xs leading-snug">
-          <b className="text-gold">Important:</b> put {guestName ? <>your name <b className="text-ivory whitespace-nowrap">“{guestName}”</b></> : <>your name exactly as you entered it here</>} in the Zelle memo so we can mark you as paid.
+          <b className="text-gold">Important:</b> put {guestName ? <>your name <b className="text-ivory whitespace-nowrap">“{guestName}”</b></> : <>your name exactly as you entered it here</>} in the Zelle memo so we can mark you as paid.{event.apple_pay_phone && <> Paying with Apple Cash? Your name is already in the iMessage.</>}
         </div>
         {fund != null && fund > 0 && (
           <div className="text-gold text-xs mt-0.5">💍 Honeymoon fund so far: <b>{money(fund)}</b></div>
         )}
       </div>
-      <div className="text-right">
+      <div className="text-right self-start">
         <div className="text-[10px] uppercase tracking-widest text-muted">Pot</div>
         <div className="font-display text-xl font-bold text-gold">{money(pot)}</div>
       </div>
+    </div>
+    {showPay && <div className="pt-3"><PayCard event={event} guestName={guestName} /></div>}
     </div>
   );
 }

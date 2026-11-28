@@ -98,3 +98,9 @@ npx tsx scripts/local-server.ts --demo    # http://localhost:8788 with 130 fake 
 ```
 
 Files: `supabase/` (schema, odds and lock functions, seed), `worker/` (API: `app.ts`, scoring: `logic.ts`, Cloudflare entry: `index.ts`), `src/` (screens), `test/` (acceptance tests).
+
+## Payment options (Admin → Settings)
+
+- **Zelle QR code:** in your bank app, open Zelle, find your QR code, screenshot it and upload it under *Zelle QR code*. Guests see it when they tap **Pay my buy-in**.
+- **Apple Cash (iMessage):** enter the iPhone number that should receive Apple Cash. Guests get a **Send Apple Cash in iMessage** button that opens iMessage to that number with a pre-written note including their sign-in name (`{name}`) and the buy-in (`{amount}`). They send the note, then tap **+ → Apple Cash** to send the money (a web link can't fill in the amount for them).
+- Both are hidden in *For fun only* mode.

@@ -2,10 +2,53 @@ import { useEffect, useState } from 'react';
 import { api, fmtTime, isoToLocalInput, localInputToIso } from '../../lib';
 import { Btn } from '../../ui';
 import { THEMES, applyTheme } from '../../themes';
+import { DEFAULT_PAY_MESSAGE, fillPayMessage } from '../../PayCard';
 import { errText, useAdmin } from './Admin';
 import { ConfirmBtn } from './Queue';
 
 const input = 'w-full min-h-12 rounded-md bg-ivory text-ink px-3';
+
+/** Upload the Zelle QR code image (from the bank app's "Receive with QR code" screen). Shrunk on the phone before upload. */
+function ZelleQrUpload({ has, version, onChange }: { has: boolean; version: string; onChange: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setBusy(true); setErr('');
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(bmp.width * scale); cv.height = Math.round(bmp.height * scale);
+      const ctx = cv.getContext('2d')!;
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+      await api('/api/admin/pay/zelle-qr', { method: 'PUT', json: { data_url: cv.toDataURL('image/png') } });
+      onChange();
+    } catch (e) { setErr(errText(e)); }
+    setBusy(false);
+  }
+  async function remove() {
+    setBusy(true); setErr('');
+    try { await api('/api/admin/pay/zelle-qr', { method: 'DELETE' }); onChange(); } catch (e) { setErr(errText(e)); }
+    setBusy(false);
+  }
+  return (
+    <div className="rounded-md border border-ivory/15 p-3 space-y-2">
+      <div className="font-semibold text-sm">Zelle QR code</div>
+      <p className="text-xs text-muted">In your bank app, open Zelle and find your QR code (often under Receive or your profile). Screenshot it and upload it here. You can crop the screenshot first, but you don't have to.</p>
+      {has && <img src={`/api/pay/zelle-qr?v=${encodeURIComponent(version)}`} alt="Zelle QR code" className="w-40 h-40 object-contain bg-white rounded p-1" />}
+      <div className="flex gap-2 items-center">
+        <label className="inline-flex items-center min-h-10 px-3 rounded-md bg-gold text-ink font-bold text-sm cursor-pointer">
+          {busy ? 'Working…' : has ? 'Replace image' : 'Upload image'}
+          <input type="file" accept="image/*" className="hidden" disabled={busy} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+        {has && <button className="text-sm text-muted underline" onClick={remove} disabled={busy}>Remove</button>}
+      </div>
+      {err && <p className="text-xs text-red-300">{err}</p>}
+    </div>
+  );
+}
 
 export default function Settings() {
   const { event, reload } = useAdmin();
@@ -24,6 +67,8 @@ export default function Settings() {
     theme: (event as any).theme || 'speakeasy',
     prize_note: (event as any).prize_note ?? '',
     fund_note: event.fund_note ?? '',
+    apple_pay_phone: (event as any).apple_pay_phone ?? '',
+    pay_message: (event as any).pay_message || DEFAULT_PAY_MESSAGE,
     lock_at: isoToLocalInput(event.lock_at, tz),
   });
   const [msg, setMsg] = useState('');
@@ -42,6 +87,7 @@ export default function Settings() {
           buy_in_cents: Math.round(Number(f.buy_in) * 100), payment_note: f.payment_note,
           payout_mode: f.payout_mode, payout_split: f.split.map(Number), prize_paid_only: f.prize_paid_only,
           gifts_on: f.gifts_on, fund_note: f.fund_note,
+          apple_pay_phone: f.apple_pay_phone, pay_message: f.pay_message,
           fun_only: f.fun_only, prize_note: f.prize_note, theme: f.theme,
           lock_at: localInputToIso(f.lock_at, f.timezone),
         },
@@ -138,6 +184,15 @@ export default function Settings() {
         )}
         <label className="block text-xs text-muted">Payment note shown to guests
           <input className={input} value={f.payment_note} onChange={(e) => set('payment_note', e.target.value)} placeholder="Zelle 555-555-0100 (Christie)" /></label>
+        <ZelleQrUpload has={!!(event as any).zelle_qr_at} version={String((event as any).zelle_qr_at ?? '')} onChange={reload} />
+        <div className="rounded-md border border-ivory/15 p-3 space-y-2">
+          <div className="font-semibold text-sm">Apple Cash (iMessage)</div>
+          <label className="block text-xs text-muted">iPhone number that receives Apple Cash in iMessage (leave blank to hide the button)
+            <input className={input} type="tel" inputMode="tel" value={f.apple_pay_phone} onChange={(e) => set('apple_pay_phone', e.target.value)} placeholder="(555) 555-0100" /></label>
+          <label className="block text-xs text-muted">Pre-written iMessage. <b className="text-ivory">{'{name}'}</b> becomes the guest's sign-in name and <b className="text-ivory">{'{amount}'}</b> the buy-in.
+            <textarea className={input + ' py-2 min-h-20'} maxLength={300} value={f.pay_message} onChange={(e) => set('pay_message', e.target.value)} /></label>
+          <p className="text-xs text-muted">Preview: <span className="text-ivory">{fillPayMessage(f.pay_message, 'Aunt Linda', Math.round(Number(f.buy_in) * 100) || 0)}</span></p>
+        </div>
         <label className="flex items-center gap-3 min-h-12 text-sm">
           <input type="checkbox" className="w-6 h-6 accent-gold" checked={f.prize_paid_only} onChange={(e) => set('prize_paid_only', e.target.checked)} />
           Only paid guests who joined before lock can win money

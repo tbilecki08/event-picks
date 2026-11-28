@@ -36,6 +36,9 @@ export interface EventRow {
   fun_only: boolean;
   prize_note: string;
   theme: string;
+  apple_pay_phone: string;
+  pay_message: string;
+  zelle_qr_at: string | Date | null;
   lock_at: string | Date | null;
   tiebreaker_question_id: string | null;
   reveal_at?: string | Date | null;
@@ -122,6 +125,8 @@ async function loadEvent(db: Db, slug: string): Promise<EventRow | null> {
     e.buy_in_cents = 0;
     e.couple_cut_pct = 0;
     e.prize_paid_only = false;
+    e.apple_pay_phone = '';
+    e.zelle_qr_at = null;
   }
   if (e.wedding_date instanceof Date) e.wedding_date = e.wedding_date.toISOString().slice(0, 10);
   e.payout_split = splitOf(e.payout_split);
@@ -138,12 +143,12 @@ async function ensureSchema(db: Db) {
     `select count(*)::int as n from information_schema.columns
       where table_schema = 'public'
         and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv'))
-          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note', 'theme')))`,
+          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note', 'theme', 'apple_pay_phone', 'pay_message', 'zelle_qr_at')))`,
   );
   const [{ g }] = await db.q<{ g: boolean }>(
     `select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'gifts' and column_name = 'kind') as g`,
   );
-  if (n < 9 || !g) {
+  if (n < 12 || !g) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table events add column if not exists reveal_at timestamptz`);
@@ -153,6 +158,18 @@ async function ensureSchema(db: Db) {
     await db.q(`alter table events add column if not exists fun_only boolean not null default false`);
     await db.q(`alter table events add column if not exists prize_note text not null default ''`);
     await db.q(`alter table events add column if not exists theme text not null default 'speakeasy'`);
+    await db.q(`alter table events add column if not exists apple_pay_phone text not null default ''`);
+    await db.q(`alter table events add column if not exists pay_message text not null default ''`);
+    await db.q(`alter table events add column if not exists zelle_qr_at timestamptz`);
+    await db.q(`create table if not exists event_images (
+  event_id uuid not null references events(id) on delete cascade,
+  kind text not null,
+  mime text not null,
+  data text not null,
+  updated_at timestamptz not null default now(),
+  primary key (event_id, kind)
+)`);
+    await db.q(`alter table event_images enable row level security`);
     for (const stmt of `create table if not exists gifts (
   id uuid primary key default gen_random_uuid(),
   event_id uuid not null references events(id) on delete cascade,
@@ -177,6 +194,19 @@ async function materialize(db: Db, eventId: string) {
   await db.q(`select materialize_locks($1)`, [eventId]);
 }
 
+export const DEFAULT_PAY_MESSAGE = 'Hi! Here is my {amount} buy-in for the wedding picks game. My name in the game: {name}';
+
+/** "(555) 123-4567" -> "+15551234567"; keeps an explicit +country code. */
+export function normalizePhone(v: string) {
+  const t = String(v ?? '').trim();
+  if (!t) return '';
+  const digits = t.replace(/\D/g, '');
+  if (t.startsWith('+')) return digits.length >= 8 && digits.length <= 15 ? '+' + digits : null;
+  if (digits.length === 10) return '+1' + digits;
+  if (digits.length === 11 && digits.startsWith('1')) return '+' + digits;
+  return null;
+}
+
 function publicEvent(e: EventRow) {
   return {
     couple_names: e.couple_names,
@@ -193,6 +223,9 @@ function publicEvent(e: EventRow) {
     fun_only: e.fun_only === true,
     prize_note: e.prize_note ?? '',
     theme: e.theme || 'speakeasy',
+    apple_pay_phone: e.apple_pay_phone ?? '',
+    pay_message: e.pay_message || DEFAULT_PAY_MESSAGE,
+    zelle_qr_at: e.zelle_qr_at ?? null,
     lock_at: e.lock_at,
     tiebreaker_question_id: e.tiebreaker_question_id,
   };
@@ -378,6 +411,15 @@ export function createApp(
     const gifts = await giftTotals(c.var.db, e.id);
     const share = Math.round((pot * Math.min(100, Math.max(0, e.couple_cut_pct))) / 100);
     return c.json({ event: publicEvent(e), pot_cents: pot, fund_cents: share + gifts.received_cents, guests, reveal: e.reveal_at != null, now: new Date().toISOString() });
+  });
+
+  app.get('/api/pay/zelle-qr', async (c) => {
+    if (c.var.event.fun_only) return c.json({ error: 'not_found' }, 404);
+    const [img] = await c.var.db.q<{ mime: string; data: string }>(
+      `select mime, data from event_images where event_id = $1 and kind = 'zelle_qr'`, [c.var.event.id]);
+    if (!img) return c.json({ error: 'not_found' }, 404);
+    const bin = Uint8Array.from(atob(img.data), (ch) => ch.charCodeAt(0));
+    return new Response(bin, { headers: { 'content-type': img.mime, 'cache-control': 'public, max-age=300' } });
   });
 
   app.get('/api/board', async (c) => {
@@ -1114,6 +1156,12 @@ export function createApp(
         f.theme = b.theme;
       }
       if (b.fund_note !== undefined) f.fund_note = String(b.fund_note).slice(0, 300);
+      if (b.apple_pay_phone !== undefined) {
+        const ph = normalizePhone(b.apple_pay_phone);
+        if (ph === null) throw new Error('invalid_phone');
+        f.apple_pay_phone = ph;
+      }
+      if (b.pay_message !== undefined) f.pay_message = String(b.pay_message).trim().slice(0, 300);
       if (b.lock_at !== undefined) {
         if (b.lock_at === null || b.lock_at === '') f.lock_at = null;
         else {
@@ -1145,6 +1193,34 @@ export function createApp(
     raw.payout_split = splitOf(raw.payout_split);
     if (raw.wedding_date instanceof Date) raw.wedding_date = raw.wedding_date.toISOString().slice(0, 10);
     return c.json({ event: raw });
+  });
+
+  // ---------------- payment QR image (Zelle QR from the bank app)
+  admin.put('/pay/zelle-qr', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const b = await body(c);
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data_url ?? ''));
+    if (!m) return c.json({ error: 'image_must_be_png_or_jpeg' }, 400);
+    if (m[2].length > 900_000) return c.json({ error: 'image_too_large' }, 400);
+    await db.q(
+      `insert into event_images (event_id, kind, mime, data, updated_at) values ($1, 'zelle_qr', $2, $3, now())
+       on conflict (event_id, kind) do update set mime = excluded.mime, data = excluded.data, updated_at = now()`,
+      [e.id, m[1], m[2]],
+    );
+    await db.q(`update events set zelle_qr_at = now() where id = $1`, [e.id]);
+    await audit(db, e.id, 'zelle_qr_set', { bytes: Math.round((m[2].length * 3) / 4) });
+    clearBoardCache();
+    return c.json({ ok: true });
+  });
+  admin.delete('/pay/zelle-qr', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    await db.q(`delete from event_images where event_id = $1 and kind = 'zelle_qr'`, [e.id]);
+    await db.q(`update events set zelle_qr_at = null where id = $1`, [e.id]);
+    await audit(db, e.id, 'zelle_qr_removed', {});
+    clearBoardCache();
+    return c.json({ ok: true });
   });
 
   // ---------------- honeymoon fund gifts (admin side)
