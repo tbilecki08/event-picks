@@ -104,3 +104,7 @@ Files: `supabase/` (schema, odds and lock functions, seed), `worker/` (API: `app
 - **Zelle QR code:** in your bank app, open Zelle, find your QR code, screenshot it and upload it under *Zelle QR code*. Guests see it when they tap **Pay my buy-in**.
 - **Apple Cash (iMessage):** enter the iPhone number that should receive Apple Cash. Guests get a **Send Apple Cash in iMessage** button that opens iMessage to that number with a pre-written note including their sign-in name (`{name}`) and the buy-in (`{amount}`). They send the note, then tap **+ → Apple Cash** to send the money (a web link can't fill in the amount for them).
 - Both are hidden in *For fun only* mode.
+
+## "I've sent my buy-in"
+
+After paying, guests tap **I've sent my buy-in** and pick how they sent it (Zelle, Apple Cash or Other). They then show as **To check** in Admin → Guests (the Guests tab shows a count badge). Find the payment, then tap **Confirm paid**, or **Not received** to ask the guest to check and try again. A claim never counts toward the pot until you confirm it.

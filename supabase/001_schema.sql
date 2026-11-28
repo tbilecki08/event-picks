@@ -52,6 +52,9 @@ create table if not exists guests (
   joined_at timestamptz not null default now(),
   pin_hash text,
   hidden_on_tv boolean not null default false,
+  paid_claimed_at timestamptz,          -- guest tapped "I've sent my buy-in" (awaiting the admin's check)
+  paid_method text,                     -- zelle | apple_cash | other
+  paid_claim_rejected_at timestamptz,   -- admin said "not received"
   unique (event_id, name_key)
 );
 

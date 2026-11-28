@@ -1,7 +1,7 @@
 import { Link, NavLink } from 'react-router-dom';
 import { useState, type ReactNode } from 'react';
 import { cx, money } from './lib';
-import { PayCard, hasPayOptions } from './PayCard';
+import { BuyInStatus, PayCard, hasPayOptions } from './PayCard';
 
 export interface PublicEvent {
   couple_names: string;
@@ -130,14 +130,16 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
         <div className="font-display text-xl font-bold text-gold">{money(pot)}</div>
       </div>
     </div>
-    {hasPayOptions(event) && (
+    {guestName ? (
+      <BuyInStatus event={event} guestName={guestName} />
+    ) : hasPayOptions(event) && (
       <div className="flex justify-center pt-3">
         <button onClick={() => setShowPay(!showPay)} className="min-h-11 px-6 rounded-md bg-gold text-ink font-bold text-sm">
           {showPay ? 'Hide payment options' : 'Pay my buy-in'}
         </button>
       </div>
     )}
-    {showPay && <div className="pt-3"><PayCard event={event} guestName={guestName} /></div>}
+    {!guestName && showPay && <div className="pt-3"><PayCard event={event} /></div>}
     </div>
   );
 }

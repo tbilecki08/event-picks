@@ -514,13 +514,53 @@ describe('payment options', () => {
 
   it('adds the payment columns to an older database automatically', async () => {
     await resetDb();
-    await pg.exec(`drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at;`);
+    await pg.exec(`drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at; alter table guests drop column paid_claimed_at, drop column paid_method, drop column paid_claim_rejected_at;`);
     (await import('../worker/app')).resetSchemaCheck();
     const ev = (await req('/api/event')).data.event;
     expect(ev.apple_pay_phone).toBe('');
     expect(ev.pay_message).toContain('{name}');
     adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
     expect((await req('/api/admin/pay/zelle-qr', { method: 'DELETE', admin: true })).status).toBe(200);
+  });
+});
+
+describe('paid claims', () => {
+  it('guest says paid -> admin sees it to check -> confirm or not received', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    const t = await join('Claimy C');
+    expect((await req('/api/me', { token: t })).data.guest.paid_claimed_at).toBeNull();
+    expect((await req('/api/me/paid-claim', { json: { method: 'zelle' } })).status).toBe(401);
+    const r = await req('/api/me/paid-claim', { token: t, json: { method: 'apple_cash' } });
+    expect(r.status).toBe(200);
+    expect(r.data.paid_method).toBe('apple_cash');
+    expect((await req('/api/admin/guests/awaiting', { admin: true })).data.awaiting).toBe(1);
+    let list = (await req('/api/admin/guests', { admin: true })).data.guests;
+    expect(list[0].name).toBe('Claimy C'); // to-check guests sort first
+    expect(list[0].paid_claimed_at).toBeTruthy();
+    // a claim is not a payment: the pot doesn't change
+    expect((await req('/api/event')).data.pot_cents).toBe(0);
+    const id = list[0].id;
+    await req(`/api/admin/guests/${id}`, { method: 'PUT', admin: true, json: { claim: 'reject' } });
+    let me = (await req('/api/me', { token: t })).data.guest;
+    expect(me.paid_claimed_at).toBeNull();
+    expect(me.paid_claim_rejected_at).toBeTruthy();
+    expect((await req('/api/admin/guests/awaiting', { admin: true })).data.awaiting).toBe(0);
+    await req('/api/me/paid-claim', { token: t, json: { method: 'zelle' } });
+    me = (await req('/api/me', { token: t })).data.guest;
+    expect(me.paid_claim_rejected_at).toBeNull();
+    // undo, re-claim, then confirm
+    await req('/api/me/paid-claim', { method: 'DELETE', token: t });
+    expect((await req('/api/admin/guests/awaiting', { admin: true })).data.awaiting).toBe(0);
+    await req('/api/me/paid-claim', { token: t, json: { method: 'zelle' } });
+    await req(`/api/admin/guests/${id}`, { method: 'PUT', admin: true, json: { paid: true } });
+    me = (await req('/api/me', { token: t })).data.guest;
+    expect(me.paid).toBe(true);
+    expect((await req('/api/admin/guests/awaiting', { admin: true })).data.awaiting).toBe(0);
+    expect((await req('/api/event')).data.pot_cents).toBe(2000);
+    // fun-only: no buy-in to claim
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { fun_only: true } });
+    expect((await req('/api/me/paid-claim', { token: await join('Other O'), json: { method: 'zelle' } })).status).toBe(400);
   });
 });
 

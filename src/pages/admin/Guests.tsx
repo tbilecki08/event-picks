@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { api, usePoll, cx, money } from '../../lib';
+import { api, usePoll, cx, money, fmtTime } from '../../lib';
 import { Btn, Loading } from '../../ui';
 import { errText, useAdmin } from './Admin';
 import { ConfirmBtn } from './Queue';
 
-interface G { id: string; name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean }
+interface G { id: string; name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean; paid_claimed_at: string | null; paid_method: string | null }
 
 export default function Guests() {
-  const fun = useAdmin().event.fun_only;
+  const { event } = useAdmin();
+  const fun = event.fun_only;
   const { data, refresh, setData } = usePoll(() => api<{ guests: G[]; total_questions: number; buy_in_cents: number }>('/api/admin/guests'), 10000);
   const [filter, setFilter] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -17,6 +18,7 @@ export default function Guests() {
   if (!data) return <Loading />;
 
   const paid = data.guests.filter((g) => g.paid).length;
+  const awaiting = fun ? [] : data.guests.filter((g) => !g.paid && g.paid_claimed_at);
   const shown = data.guests.filter((g) => g.name.toLowerCase().includes(filter.toLowerCase()));
 
   async function togglePaid(g: G) {
@@ -46,11 +48,30 @@ export default function Guests() {
       {fun ? (
         <p className="text-sm text-muted">For fun only: no buy-ins to track.</p>
       ) : (
-        <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="grid grid-cols-4 gap-2 text-center">
           <Stat label="Paid" value={`${paid}`} />
-          <Stat label="Unpaid" value={`${data.guests.length - paid}`} />
+          <Stat label="To check" value={`${awaiting.length}`} />
+          <Stat label="Unpaid" value={`${data.guests.length - paid - awaiting.length}`} />
           <Stat label="Pot" value={money(paid * data.buy_in_cents)} />
         </div>
+      )}
+      {awaiting.length > 0 && (
+        <section className="rounded-md border-2 border-gold/60 bg-oxblood/30 p-3 space-y-2">
+          <h2 className="font-display text-lg font-bold text-gold">Says they paid · check your {awaiting.some((g) => g.paid_method === 'apple_cash') ? 'Zelle / Apple Cash' : 'Zelle'} ({awaiting.length})</h2>
+          <p className="text-xs text-muted">Find each payment, then confirm it. “Not received” tells the guest to check and try again.</p>
+          {awaiting.map((g) => (
+            <div key={g.id} className="rounded-md bg-ink-2 border border-ivory/10 p-2">
+              <div className="font-semibold">{g.name}</div>
+              <div className="text-xs text-muted">
+                {money(data.buy_in_cents)} by {METHOD[g.paid_method ?? 'other'] ?? 'other'} · said paid {fmtTime(g.paid_claimed_at!, event.timezone, true)}
+              </div>
+              <div className="grid grid-cols-2 gap-2 mt-2">
+                <Btn onClick={() => update(g, { paid: true }, `${g.name} is marked paid.`)}>✓ Confirm paid</Btn>
+                <ConfirmBtn onConfirm={() => update(g, { claim: 'reject' }, `${g.name} will be asked to check their payment.`)} confirmText="Not found?">Not received</ConfirmBtn>
+              </div>
+            </div>
+          ))}
+        </section>
       )}
       <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Search names"
         className="w-full min-h-12 rounded-md bg-ivory text-ink px-3" />
@@ -61,8 +82,8 @@ export default function Guests() {
           <li key={g.id} className="rounded-md bg-ink-2 border border-ivory/10 p-2">
             <div className="flex items-center gap-2">
               {!fun && <button onClick={() => togglePaid(g)}
-                className={cx('min-h-12 w-20 rounded-md font-bold text-sm border-2', g.paid ? 'bg-gold text-ink border-gold' : 'border-ivory/30 text-muted')}>
-                {g.paid ? '✓ Paid' : 'Unpaid'}
+                className={cx('min-h-12 w-20 rounded-md font-bold text-sm border-2 leading-tight', g.paid ? 'bg-gold text-ink border-gold' : g.paid_claimed_at ? 'border-gold text-gold border-dashed' : 'border-ivory/30 text-muted')}>
+                {g.paid ? '✓ Paid' : g.paid_claimed_at ? 'To check' : 'Unpaid'}
               </button>}
               <button className="flex-1 text-left" onClick={() => { setRenaming(renaming === g.id ? null : g.id); setNewName(g.name); }}>
                 <div className="font-semibold">
@@ -99,6 +120,8 @@ export default function Guests() {
     </div>
   );
 }
+
+const METHOD: Record<string, string> = { zelle: 'Zelle', apple_cash: 'Apple Cash', other: 'other' };
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (

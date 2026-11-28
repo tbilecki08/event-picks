@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { NavLink, Route, Routes } from 'react-router-dom';
-import { api, ApiError, cx, fmtTime } from '../../lib';
+import { api, ApiError, cx, fmtTime, usePoll } from '../../lib';
 import { Btn, Loading, Title } from '../../ui';
 import Queue from './Queue';
 import Questions from './Questions';
@@ -50,7 +50,7 @@ export default function Admin() {
         <nav className="no-print sticky top-0 z-20 bg-ink/95 backdrop-blur border-b border-gold/40 px-2 py-2 flex gap-1 overflow-x-auto">
           <NavLink end to="/admin" className={tab}>Results</NavLink>
           <NavLink to="/admin/questions" className={tab}>Questions</NavLink>
-          <NavLink to="/admin/guests" className={tab}>Guests</NavLink>
+          <NavLink to="/admin/guests" className={tab}><GuestsTabLabel /></NavLink>
           <NavLink to="/admin/fund" className={tab}>Fund</NavLink>
           <NavLink to="/admin/settings" className={tab}>Settings</NavLink>
           <NavLink to="/admin/qr" className={tab}>QR signs</NavLink>
@@ -105,5 +105,17 @@ function Login({ onIn }: { onIn: () => void }) {
         {err && <p className="text-red-300 text-sm text-center">{err}</p>}
       </form>
     </main>
+  );
+}
+
+/** "Guests" tab with a badge when guests say they paid and are waiting for a check. */
+function GuestsTabLabel() {
+  const { data } = usePoll(() => api<{ awaiting: number }>('/api/admin/guests/awaiting'), 30000);
+  const n = data?.awaiting ?? 0;
+  return (
+    <span className="flex items-center gap-1.5">
+      Guests
+      {n > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-oxblood text-gold text-[11px] font-bold grid place-items-center border border-gold/60" title={`${n} to check`}>{n}</span>}
+    </span>
   );
 }
