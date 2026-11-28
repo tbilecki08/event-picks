@@ -1,7 +1,7 @@
 import { Link, NavLink } from 'react-router-dom';
 import { useState, type ReactNode } from 'react';
 import { cx, money } from './lib';
-import { BuyInStatus, PayCard, hasPayOptions } from './PayCard';
+import { BuyInStatus, PayCard, hasPayOptions, usePayState } from './PayCard';
 
 export interface PublicEvent {
   couple_names: string;
@@ -97,6 +97,7 @@ export const prizeLabel = (e: PublicEvent) => e.prize_note?.trim() || 'Bragging 
 
 export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent; pot: number; fund?: number; guestName?: string }) {
   const [showPay, setShowPay] = useState(false);
+  const pay = usePayState(!!guestName && !event.fun_only);
   if (event.fun_only) {
     return (
       <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm flex items-center gap-3">
@@ -105,6 +106,22 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
           <div>Playing for: <b className="text-gold">{prizeLabel(event)}</b></div>
           <div className="text-muted text-xs">Free to play. No buy-in, no money involved, just points and glory.</div>
           {fund != null && fund > 0 && <div className="text-gold text-xs mt-0.5">💍 Honeymoon fund so far: <b>{money(fund)}</b></div>}
+        </div>
+      </div>
+    );
+  }
+  if (pay.data?.paid) {
+    // Bought in and confirmed: nothing left to do but play.
+    return (
+      <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm flex items-center gap-3">
+        <Chip value="✓" size={34} />
+        <div className="flex-1 leading-snug">
+          <div className="font-bold text-gold text-base">You're paid. Good luck!</div>
+          {fund != null && fund > 0 && <div className="text-gold text-xs mt-0.5">💍 Honeymoon fund so far: <b>{money(fund)}</b></div>}
+        </div>
+        <div className="text-right">
+          <div className="text-[10px] uppercase tracking-widest text-muted">Pot</div>
+          <div className="font-display text-xl font-bold text-gold">{money(pot)}</div>
         </div>
       </div>
     );
@@ -131,7 +148,7 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
       </div>
     </div>
     {guestName ? (
-      <BuyInStatus event={event} guestName={guestName} />
+      <BuyInStatus event={event} guestName={guestName} data={pay.data} setData={(d) => pay.setData(d)} />
     ) : hasPayOptions(event) && (
       <div className="flex justify-center pt-3">
         <button onClick={() => setShowPay(!showPay)} className="min-h-11 px-6 rounded-md bg-gold text-ink font-bold text-sm">

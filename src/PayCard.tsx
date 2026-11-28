@@ -63,12 +63,18 @@ export function PayCard({ event, guestName }: { event: PublicEvent; guestName?: 
   );
 }
 
-type PayState = { paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null };
+export type PayState = { paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null };
 const METHOD_LABEL: Record<string, string> = { zelle: 'Zelle', apple_cash: 'Apple Cash', other: 'another way' };
 
 /** Under the buy-in box: pay options, then "I've sent my buy-in" -> awaiting the admin's check -> paid. */
-export function BuyInStatus({ event, guestName }: { event: PublicEvent; guestName: string }) {
-  const { data, setData } = usePoll(() => api<{ guest: PayState }>('/api/me').then((d) => d.guest), 20000);
+/** The guest's own payment status, polled so "paid" shows up soon after the admin confirms it. */
+export function usePayState(enabled: boolean) {
+  return usePoll(() => (enabled ? api<{ guest: PayState }>('/api/me').then((d) => d.guest) : Promise.resolve(null)), 20000, [enabled]);
+}
+
+export function BuyInStatus({ event, guestName, data, setData }: {
+  event: PublicEvent; guestName: string; data: PayState | null; setData: (d: PayState) => void;
+}) {
   const [showPay, setShowPay] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
