@@ -1,7 +1,7 @@
 -- ONE-STEP SETUP: copy ALL of this file into the Supabase SQL Editor and click Run.
 -- (Same as running 001_schema.sql and then 002_seed.sql.)
 
--- Wedding Prop Bets: schema, odds, locking and scoring.
+-- Event Picks: schema, odds, locking and scoring.
 -- Run this first in the Supabase SQL editor, then 002_seed.sql.
 -- All access goes through the Cloudflare Worker using the database connection
 -- string; the browser never talks to the database directly.

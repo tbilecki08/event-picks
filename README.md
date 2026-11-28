@@ -1,4 +1,4 @@
-# Wedding Prop Bets: Christie & Jonathan, Dec 3, 2026
+# Event Picks: Christie & Jonathan, Dec 3, 2026
 
 Guests scan a QR code, type their name and make picks on 41 wedding props. Picks lock before the ceremony, odds freeze from the crowd split, and a live leaderboard runs all night on phones and the reception TV. Admins confirm what actually happened.
 
@@ -23,7 +23,7 @@ Guests scan a QR code, type their name and make picks on 41 wedding props. Picks
 4. Click **Connect** at the top of the project and choose **Transaction pooler**. Copy the connection string (it uses port **6543**) and replace `[YOUR-PASSWORD]` with the password from step 1. That string is your `DATABASE_URL`.
 
 ### 2. Cloudflare: deploy from GitHub
-1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Import a repository** and pick `tbilecki08/wedding-prop-bets`.
+1. In the Cloudflare dashboard, go to **Workers & Pages → Create → Import a repository** and pick `tbilecki08/event-picks`.
 2. Project name: `cj` (renamed from wedding-prop-bets). Build command: `npm run build`. Deploy command: `npx wrangler deploy`. Click **Deploy**.
 3. Open the Worker → **Settings → Variables and Secrets** and add three **Secrets**:
    - `DATABASE_URL`: the Supabase string from step 1.4
