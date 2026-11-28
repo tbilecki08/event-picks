@@ -5,22 +5,26 @@ import { Btn } from '../../ui';
 import { useAdmin } from './Admin';
 
 /**
- * Printable QR signs on US Letter, at real size:
- *  - sign:  one 8.5 x 11 sign
- *  - 4x6:   two true 4 x 6 cards (four don't fit: 4 x 6 x 4 needs 8 x 12 in)
- *  - quarter: four 4 x 5.25 cards (fit inside a 4 x 6 frame or stand)
+ * Printable QR signs on US Letter, at real size, cut to standard frame sizes:
+ *  - 8x10: one per page (8 x 10 frame)
+ *  - 5x7:  two per landscape page
+ *  - 4x6:  three per page (one turned sideways on top + two upright below)
  */
-type Layout = 'sign' | '4x6' | 'quarter';
-const LAYOUTS: Record<Layout, { label: string; note: string; count: number; w: number; h: number; font: number; qr: number; cols: number }> = {
-  sign: { label: '1 big sign', note: 'One 8.5 × 11 in sign per page. Print with no trimming.', count: 1, w: 8, h: 10.5, font: 22, qr: 4.6, cols: 1 },
-  '4x6': { label: '4 × 6 cards (2 per page)', note: 'Two true 4 × 6 in cards per page. Cut on the dashed lines. Four 4 × 6 cards can’t fit on one letter page.', count: 2, w: 4, h: 6, font: 12, qr: 2.4, cols: 2 },
-  quarter: { label: '4 per page', note: 'Four 4 × 5¼ in cards per page. Cut on the dashed lines. They fit inside a 4 × 6 frame or card stand.', count: 4, w: 4, h: 5.25, font: 11, qr: 2.1, cols: 2 },
+type Layout = '8x10' | '5x7' | '4x6';
+type Spot = { x: number; y: number; rot?: boolean };
+const LAYOUTS: Record<Layout, { label: string; note: string; landscape: boolean; w: number; h: number; font: number; qr: number; spots: Spot[] }> = {
+  '8x10': { label: '8 × 10 (1 per page)', note: 'One 8 × 10 in sign. Trim the thin white edge on the dashed line to fit an 8 × 10 frame, or leave it as a letter-size sign.',
+    landscape: false, w: 8, h: 10, font: 22, qr: 4.4, spots: [{ x: 0, y: 0.25 }] },
+  '5x7': { label: '5 × 7 (2 per page)', note: 'Two 5 × 7 in cards on a sideways (landscape) page. Cut on the dashed lines to fit 5 × 7 frames.',
+    landscape: true, w: 5, h: 7, font: 15, qr: 3, spots: [{ x: 0.25, y: 0.5 }, { x: 5.25, y: 0.5 }] },
+  '4x6': { label: '4 × 6 (3 per page)', note: 'Three 4 × 6 in cards: one turned sideways at the top and two upright below. Cut on the dashed lines to fit 4 × 6 frames or card stands.',
+    landscape: false, w: 4, h: 6, font: 12, qr: 2.4, spots: [{ x: 1, y: 0, rot: true }, { x: 0, y: 4.25 }, { x: 4, y: 4.25 }] },
 };
 
 export default function Qr() {
   const { event } = useAdmin();
   const url = window.location.origin + '/';
-  const [layout, setLayout] = useState<Layout>('sign');
+  const [layout, setLayout] = useState<Layout>('8x10');
   const [svg, setSvg] = useState('');
   useEffect(() => {
     QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#14110F', light: '#00000000' } }).then(setSvg);
@@ -29,11 +33,13 @@ export default function Qr() {
   const L = LAYOUTS[layout];
   const prize = event.prize_note?.trim() || 'Bragging rights';
 
-  const card = (k: number) => (
-    <div key={k} className="qr-cut flex items-center justify-center" style={{ width: `${L.w}in`, height: `${L.h}in` }}>
+  const card = (spot: Spot, k: number) => (
+    <div key={k} className="qr-cut absolute" style={{ left: `${spot.x}in`, top: `${spot.y}in`, width: `${spot.rot ? L.h : L.w}in`, height: `${spot.rot ? L.w : L.h}in` }}>
+    <div className="absolute flex items-center justify-center" style={{ width: `${L.w}in`, height: `${L.h}in`,
+      left: 0, top: 0, transformOrigin: 'top left', transform: spot.rot ? `translateY(${L.w}in) rotate(-90deg)` : undefined }}>
       <div className="bg-ivory text-ink flex flex-col items-center justify-center text-center"
         style={{ width: `calc(${L.w}in - .3in)`, height: `calc(${L.h}in - .3in)`, fontSize: `${L.font}pt`, padding: '.9em',
-          outline: '1.5px solid var(--color-gold)', outlineOffset: '-.55em', border: `${L.count === 1 ? 10 : 6}px solid var(--color-oxblood)`,
+          outline: '1.5px solid var(--color-gold)', outlineOffset: '-.55em', border: `${L.w >= 8 ? 10 : 6}px solid var(--color-oxblood)`,
           printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
         <div className="uppercase text-oxblood" style={{ fontSize: '.7em', letterSpacing: '.4em' }}>The House of</div>
         <div className="font-display font-black leading-tight" style={{ fontSize: '2.2em', marginTop: '.15em' }}>
@@ -48,6 +54,7 @@ export default function Qr() {
         {!event.fun_only && event.payment_note && <div style={{ fontSize: '.8em', marginTop: '.15em' }}>{event.payment_note}</div>}
         <div className="opacity-70 whitespace-nowrap" style={{ fontSize: '.75em', marginTop: '.5em' }}>{url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</div>
       </div>
+    </div>
     </div>
   );
 
@@ -69,21 +76,21 @@ export default function Qr() {
             </button>
           ))}
         </div>
-        <p className="text-xs text-muted">{L.note} In the print dialog choose Letter, scale 100% (not “Fit to page”), and turn on background graphics.</p>
+        <p className="text-xs text-muted">{L.note} In the print dialog choose Letter{L.landscape ? ' (landscape)' : ''}, scale 100% (not “Fit to page”), and turn on background graphics.</p>
       </div>
       <style>{`
         @media print {
-          @page { size: letter portrait; margin: .25in; }
+          @page { size: letter ${L.landscape ? 'landscape' : 'portrait'}; margin: .25in; }
           body * { visibility: hidden; }
           .qr-sheet, .qr-sheet * { visibility: visible; }
           .qr-sheet { position: absolute; left: 0; top: 0; zoom: 1 !important; }
         }
         @media screen { .qr-sheet { zoom: .42; } }
-        .qr-cut { outline: 1px dashed ${L.count === 1 ? 'transparent' : '#999'}; outline-offset: -.5px; }
+        .qr-cut { outline: 1px dashed #999; outline-offset: -.5px; }
       `}</style>
       <div className="overflow-x-auto">
-        <div className="qr-sheet bg-white" style={{ width: '8in', height: '10.5in', display: 'grid', gridTemplateColumns: `repeat(${L.cols}, ${L.w}in)`, alignContent: 'start', justifyContent: 'center' }}>
-          {Array.from({ length: L.count }, (_, i) => card(i))}
+        <div className="qr-sheet bg-white relative" style={{ width: L.landscape ? '10.5in' : '8in', height: L.landscape ? '8in' : '10.5in' }}>
+          {L.spots.map(card)}
         </div>
       </div>
     </div>
