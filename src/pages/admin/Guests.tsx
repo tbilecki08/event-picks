@@ -15,6 +15,7 @@ export default function Guests() {
   const [newName, setNewName] = useState('');
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
+  const [unpay, setUnpay] = useState<G | null>(null); // guest waiting for "mark unpaid?" confirmation
   if (!data) return <Loading />;
 
   const paid = data.guests.filter((g) => g.paid).length;
@@ -77,11 +78,25 @@ export default function Guests() {
         className="w-full min-h-12 rounded-md bg-ivory text-ink px-3" />
       {err && <p className="text-sm text-red-300">{err}</p>}
       {ok && <p className="text-sm text-gold">{ok}</p>}
+      {unpay && (
+        <div className="fixed inset-0 z-50 bg-black/70 grid place-items-center p-4" onClick={() => setUnpay(null)}>
+          <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-lg bg-ink-2 border-2 border-gold/60 p-4 space-y-3 pop" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-display text-xl font-bold text-gold">Mark {unpay.name} as unpaid?</h2>
+            <p className="text-sm text-ivory/90">
+              Their {money(data.buy_in_cents)} comes out of the pot, and they can't win money until you mark them paid again.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Btn variant="dark" onClick={() => setUnpay(null)}>Keep as paid</Btn>
+              <Btn variant="red" onClick={() => { const g = unpay; setUnpay(null); togglePaid(g); }}>Mark unpaid</Btn>
+            </div>
+          </div>
+        </div>
+      )}
       <ul className="space-y-1.5">
         {shown.map((g) => (
           <li key={g.id} className="rounded-md bg-ink-2 border border-ivory/10 p-2">
             <div className="flex items-center gap-2">
-              {!fun && <button onClick={() => togglePaid(g)}
+              {!fun && <button onClick={() => (g.paid ? setUnpay(g) : togglePaid(g))}
                 className={cx('min-h-12 w-20 rounded-md font-bold text-sm border-2 leading-tight', g.paid ? 'bg-gold text-ink border-gold' : g.paid_claimed_at ? 'border-gold text-gold border-dashed' : 'border-ivory/30 text-muted')}>
                 {g.paid ? '✓ Paid' : g.paid_claimed_at ? 'To check' : 'Unpaid'}
               </button>}
