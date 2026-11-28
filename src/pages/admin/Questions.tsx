@@ -69,6 +69,7 @@ export default function Questions() {
             </div>
             <button className="flex-1 text-left py-2 pr-3" onClick={() => setEditing(editing === q.id ? null : q.id)}>
               <div className="flex gap-2 items-center text-[11px] uppercase tracking-wider">
+                <span className="font-display font-black text-base text-gold normal-case tracking-normal min-w-7">#{i + 1}</span>
                 <span className={cx('px-1.5 py-0.5 rounded font-bold', statusStyle[q.status])}>{q.status === 'draft' ? 'off' : q.status}</span>
                 <span className="text-muted">{q.category}</span>
                 {q.weight !== 1 && <span className="text-gold font-bold">{q.weight}×</span>}
