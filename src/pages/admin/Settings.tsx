@@ -311,8 +311,11 @@ function EventReady({ onDone }: { onDone: (msg: string) => void }) {
       <h2 className="font-display text-xl font-bold text-gold">Event ready</h2>
       <div className="rounded-md border-2 border-gold/60 bg-ink-2 p-3 space-y-3">
         <p className="text-sm">
-          Clears <b>every guest</b> and everything they did (sign-ins, PINs, picks, payments, gifts) so guests start fresh.
-          Your <b>questions stay exactly as they are</b>: wording, order, on/off, answers to choose from. Any test locks or results are cleared so picks are open again.
+          Gives guests a <b>fresh sign-up</b>: removes every guest and what they did (names, PINs, picks, payments, gifts).
+        </p>
+        <p className="text-sm">
+          <b>Everything else stays exactly as you set it</b>: questions (wording, order, on/off), lock time, buy-in, payout, Zelle and Apple Cash details, theme and QR signs.
+          If you locked or scored questions while testing, they're simply opened again so guests can pick.
         </p>
         <ul className="text-sm space-y-1">
           {checks.map(([ok, label]) => (
