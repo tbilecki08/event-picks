@@ -8,8 +8,21 @@ import Live from './pages/Live';
 import How from './pages/How';
 import { Loading } from './ui';
 
-const Tv = lazy(() => import('./pages/Tv'));
-const Admin = lazy(() => import('./pages/admin/Admin'));
+// After a new deploy, a page opened earlier may ask for files that no longer exist.
+// Reload once to pick up the new version instead of showing a blank screen.
+function reloadOnce() {
+  try {
+    const last = Number(sessionStorage.getItem('pb_reloaded_at') || 0);
+    if (Date.now() - last < 30000) return; // avoid reload loops
+    sessionStorage.setItem('pb_reloaded_at', String(Date.now()));
+  } catch {}
+  window.location.reload();
+}
+window.addEventListener('vite:preloadError', (e) => { e.preventDefault(); reloadOnce(); });
+const lazyPage = <T,>(load: () => Promise<T>) => lazy(() => load().catch((err) => { reloadOnce(); throw err; }) as any);
+
+const Tv = lazyPage(() => import('./pages/Tv'));
+const Admin = lazyPage(() => import('./pages/admin/Admin'));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
