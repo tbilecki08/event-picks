@@ -126,7 +126,7 @@ export function BuyInStatus({ event, guestName }: { event: PublicEvent; guestNam
             I've sent my buy-in
           </button>
         ) : (
-          <div className="text-center">
+          <div className="text-center w-full">
             <div className="text-xs text-muted mb-1.5">How did you send it?</div>
             <div className="flex flex-wrap justify-center gap-2">
               {methods.map(([m, label]) => (
@@ -135,9 +135,9 @@ export function BuyInStatus({ event, guestName }: { event: PublicEvent; guestNam
               ))}
             </div>
             {other && (
-              <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (note.trim()) claim('other'); }}>
+              <form className="mt-2 mx-auto w-full max-w-md flex gap-2" onSubmit={(e) => { e.preventDefault(); if (note.trim()) claim('other'); }}>
                 <input autoFocus value={note} maxLength={100} onChange={(e) => setNote(e.target.value)}
-                  placeholder="How? e.g. cash to Christie" className="flex-1 min-w-0 min-h-11 rounded-md bg-ivory text-ink px-3" />
+                  placeholder="e.g. cash to Christie" className="flex-1 min-w-0 min-h-11 rounded-md bg-ivory text-ink px-3" />
                 <button type="submit" disabled={busy || !note.trim()} className="min-h-11 px-4 rounded-md bg-gold text-ink font-bold text-sm disabled:opacity-40">Send</button>
               </form>
             )}
