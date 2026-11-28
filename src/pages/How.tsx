@@ -35,8 +35,7 @@ export default function How() {
   const crowd = 100;
   const pts = pointsFor(pickers, crowd, 2);
   const examplePot = pot > 0 ? pot : e.buy_in_cents * 50;
-  const share = Math.round((examplePot * e.couple_cut_pct) / 100);
-  const prize = examplePot - share;
+  const prize = examplePot;
   const split = e.payout_split ?? [60, 30, 10];
   const tz = e.timezone;
 
@@ -130,12 +129,8 @@ export default function How() {
         <Section n={6} title="Where the money goes">
           <p>The pot is simply everyone's buy-ins added together: <b className="text-gold">{money(e.buy_in_cents)}</b> × the number of paid guests.
             {pot > 0 && <> Right now it's <b className="text-gold">{money(pot)}</b>{guests ? ` with ${guests} people playing` : ''}.</>}</p>
-          {e.couple_cut_pct > 0 && (
-            <p>💍 <b>{e.couple_cut_pct}%</b> of the pot goes to the couple's <b>honeymoon fund</b>. The rest goes to the winner{e.payout_mode === 'winner_takes_all' ? '' : 's'}.</p>
-          )}
           <div className="rounded-md bg-ink-3 p-4 text-sm space-y-1">
             <p className="text-muted">Example with a {money(examplePot)} pot{pot > 0 ? ' (tonight’s pot so far)' : ''}:</p>
-            {share > 0 && <p>💍 Honeymoon fund: <b className="text-gold">{money(share)}</b></p>}
             {e.payout_mode === 'winner_takes_all' && <p>🏆 Winner: <b className="text-gold">{money(prize)}</b></p>}
             {e.payout_mode === 'split_ties' && <p>🏆 Winner: <b className="text-gold">{money(prize)}</b>. If people tie for first, they split it evenly instead of using the tiebreaker.</p>}
             {e.payout_mode === 'top3' && (
@@ -146,7 +141,9 @@ export default function How() {
               </>
             )}
           </div>
+          <p>All of the pot goes to the winner{e.payout_mode === 'winner_takes_all' ? '' : 's'}. Nobody running the game takes a cut.</p>
           <p>The app keeps score and does the math. The money itself is handed over in person at the end of the night.</p>
+          <p>💍 If you win, you'll get a private option on your phone to give part of your winnings to the couple's honeymoon fund. It's completely up to you, and nobody else sees whether you did.</p>
           {e.gifts_on && (
             <p>You can also give a little extra straight to the honeymoon fund. It's completely optional and separate from the game, and it never goes into the pot.</p>
           )}

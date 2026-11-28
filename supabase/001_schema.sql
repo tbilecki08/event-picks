@@ -17,7 +17,7 @@ create table if not exists events (
     check (payout_mode in ('winner_takes_all','split_ties','top3')),
   payout_split jsonb not null default '[60,30,10]',
   prize_paid_only boolean not null default true,
-  couple_cut_pct numeric not null default 0 check (couple_cut_pct >= 0 and couple_cut_pct <= 100),
+  couple_cut_pct numeric not null default 0 check (couple_cut_pct >= 0 and couple_cut_pct <= 100), -- retired: always treated as 0
   gifts_on boolean not null default false,  -- guest gifts to the honeymoon fund: off until an admin turns them on
   fund_note text not null default '',
   fun_only boolean not null default false,  -- no buy-in, pot or payouts; play for points (and an optional host prize)
@@ -115,6 +115,7 @@ create table if not exists gifts (
   name text not null,
   amount_cents int not null check (amount_cents > 0),
   status text not null default 'pledged' check (status in ('pledged','received')),
+  kind text not null default 'gift' check (kind in ('gift','winnings')), -- 'winnings': a winner chose to give part of their prize
   received_at timestamptz,
   created_at timestamptz not null default now()
 );

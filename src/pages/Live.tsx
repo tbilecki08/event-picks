@@ -4,6 +4,7 @@ import { api, ApiError, usePoll, money, pct, cx, getToken } from '../lib';
 import { Btn, Chip, GuestNav, InfoBanner, Loading, Title, modeLabelFor, type Board, type FeedItem, type LeaderRow } from '../ui';
 import type { Question } from './Play';
 import { GiftCard } from '../GiftCard';
+import { WinnerCard } from '../WinnerCard';
 
 export default function Live() {
   const board = usePoll(() => api<Board>('/api/board'), 5000);
@@ -46,6 +47,7 @@ export default function Live() {
           {myRow && b.payout.winners.some((w) => w.guest_id === myRow.guest_id) && <p className="mt-3 font-display text-xl text-gold">{b.event.fun_only ? (b.event.prize_note ? 'That’s you! Find the couple to claim your prize.' : 'That’s you! Take a bow.') : 'That’s you! Find the couple to collect.'}</p>}
         </div>
       )}
+      {me && <WinnerCard reveal={b.reveal} />}
       {toast && (
         <div className="fixed top-3 inset-x-3 z-30 max-w-md mx-auto rounded-lg bg-oxblood border-2 border-gold p-3 shadow-2xl shadow-black pop">
           <div className="text-[10px] tracking-[.3em] uppercase text-gold">Just settled</div>

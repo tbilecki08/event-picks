@@ -151,6 +151,8 @@ function ResolveCard({ q, tz, onDone }: { q: QItem; tz: string; onDone: () => vo
 
 function RevealCard({ b, pending, open, onDone }: { b: Board; pending: number; open: number; onDone: () => void }) {
   const [err, setErr] = useState('');
+  const gifts = usePoll(() => api<{ gifts: { guest_id: string | null; amount_cents: number; kind: string; status: string }[] }>('/api/admin/gifts'), 10000, [b.reveal]);
+  const fromWinnings = new Map((gifts.data?.gifts ?? []).filter((g) => g.kind === 'winnings' && g.guest_id).map((g) => [g.guest_id!, g]));
   const [expanded, setExpanded] = useState(false);
   async function set(show: boolean) {
     setErr('');
@@ -166,6 +168,17 @@ function RevealCard({ b, pending, open, onDone }: { b: Board; pending: number; o
     return (
       <div className="rounded-lg border-2 border-gold bg-oxblood/50 p-4 space-y-3">
         <p className="font-display text-xl text-gold">🏆 The winner is showing on the TV</p>
+        {!b.event.fun_only && b.payout.winners.map((w) => {
+          const g = fromWinnings.get(w.guest_id);
+          return (
+            <div key={w.guest_id} className="rounded-md bg-ink/50 p-3 text-sm">
+              <div className="flex justify-between"><span>{w.place}. {w.name}</span><span>won <b className="text-gold">{money(w.amount_cents)}</b></span></div>
+              {g ? (
+                <p className="mt-1">💍 Chose to give <b className="text-gold">{money(g.amount_cents)}</b> to the honeymoon fund. <b>Hand over {money(w.amount_cents - g.amount_cents)}</b>, then mark it Received on the Fund tab.</p>
+              ) : <p className="mt-1 text-muted">Hand over {money(w.amount_cents)}. (Their phone offers an optional honeymoon gift; nothing chosen yet.)</p>}
+            </div>
+          );
+        })}
         <Btn variant="dark" className="w-full" onClick={() => set(false)}>Hide the reveal (back to the leaderboard)</Btn>
         {err && <p className="text-sm text-red-300">{err}</p>}
       </div>

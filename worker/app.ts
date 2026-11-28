@@ -105,7 +105,8 @@ async function loadEvent(db: Db, slug: string): Promise<EventRow | null> {
   const [e] = await db.q<EventRow>(`select * from events where slug = $1`, [slug]);
   if (!e) return null;
   e.buy_in_cents = Number(e.buy_in_cents);
-  e.couple_cut_pct = Number(e.couple_cut_pct ?? 0);
+  // The couple never takes a percentage of the pot (winners may choose to donate instead).
+  e.couple_cut_pct = 0;
   e.fun_only = e.fun_only === true;
   if (e.fun_only) {
     // For fun only: no money in the game at all.
@@ -128,7 +129,9 @@ async function ensureSchema(db: Db) {
         and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv'))
           or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note')))`,
   );
-  const [{ g }] = await db.q<{ g: boolean }>(`select to_regclass('public.gifts') is not null as g`);
+  const [{ g }] = await db.q<{ g: boolean }>(
+    `select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'gifts' and column_name = 'kind') as g`,
+  );
   if (n < 8 || !g) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
@@ -150,6 +153,7 @@ async function ensureSchema(db: Db) {
 );
 create index if not exists gifts_event_idx on gifts(event_id);
 alter table gifts enable row level security;`.split(';').map((x) => x.trim()).filter(Boolean)) await db.q(stmt);
+    await db.q(`alter table gifts add column if not exists kind text not null default 'gift'`);
   }
   schemaChecked = true;
 }
@@ -198,6 +202,7 @@ async function buildBoard(db: Db, e: EventRow) {
     db.q<{ id: string }>(`select id from guests where event_id = $1 and hidden_on_tv`, [e.id]),
   ]);
   const fundGifts = await giftTotals(db, e.id);
+
   const hidden = new Set(hiddenRows.map((h) => h.id));
   const publicName = (id: string, name: string) => (hidden.has(id) ? 'Hidden guest' : name);
   const tbq = qs.find((q: any) => q.id === e.tiebreaker_question_id);
@@ -356,7 +361,7 @@ export function createApp(
     const pot = paid * e.buy_in_cents;
     const gifts = await giftTotals(c.var.db, e.id);
     const share = Math.round((pot * Math.min(100, Math.max(0, e.couple_cut_pct))) / 100);
-    return c.json({ event: publicEvent(e), pot_cents: pot, fund_cents: share + gifts.received_cents, guests, now: new Date().toISOString() });
+    return c.json({ event: publicEvent(e), pot_cents: pot, fund_cents: share + gifts.received_cents, guests, reveal: e.reveal_at != null, now: new Date().toISOString() });
   });
 
   app.get('/api/board', async (c) => {
@@ -540,7 +545,7 @@ export function createApp(
   // ---------------- honeymoon fund gifts (guest side)
   app.get('/api/gifts', requireGuest, async (c) => {
     const rows = await c.var.db.q(
-      `select id, amount_cents, status, created_at, received_at from gifts where guest_id = $1 order by created_at`,
+      `select id, amount_cents, status, created_at, received_at from gifts where guest_id = $1 and kind = 'gift' order by created_at`,
       [c.var.guest!.id],
     );
     return c.json({ gifts: rows });
@@ -556,14 +561,49 @@ export function createApp(
     if (!(cents >= 100 && cents <= 100000)) return c.json({ error: 'amount_1_to_1000_dollars' }, 400);
     const g = c.var.guest!;
     if (await rateLimited(db, `gift:${g.id}`, 20, 3600)) return c.json({ error: 'slow_down' }, 429);
-    const [open] = await db.q(`select id from gifts where guest_id = $1 and status = 'pledged'`, [g.id]);
+    const [open] = await db.q(`select id from gifts where guest_id = $1 and status = 'pledged' and kind = 'gift'`, [g.id]);
     if (open) await db.q(`update gifts set amount_cents = $2, created_at = now() where id = $1`, [open.id, cents]);
     else await db.q(`insert into gifts (event_id, guest_id, name, amount_cents) values ($1, $2, $3, $4)`, [e.id, g.id, g.name, cents]);
     return c.json({ ok: true });
   });
 
   app.delete('/api/gifts/pledge', requireGuest, async (c) => {
-    await c.var.db.q(`delete from gifts where guest_id = $1 and status = 'pledged'`, [c.var.guest!.id]);
+    await c.var.db.q(`delete from gifts where guest_id = $1 and status = 'pledged' and kind = 'gift'`, [c.var.guest!.id]);
+    return c.json({ ok: true });
+  });
+
+  /** After the winner reveal, a winner may choose to give part of their winnings to the honeymoon fund. */
+  app.get('/api/winnings', requireGuest, async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    if (!e.reveal_at || e.fun_only) return c.json({ winner: false });
+    const data = await buildBoard(db, e);
+    const w = data.payout.winners.find((x) => x.guest_id === c.var.guest!.id);
+    if (!w || w.amount_cents <= 0) return c.json({ winner: false });
+    const [gift] = await db.q(`select id, amount_cents, status from gifts where guest_id = $1 and kind = 'winnings'`, [c.var.guest!.id]);
+    return c.json({ winner: true, amount_cents: w.amount_cents, place: w.place, gift: gift ?? null });
+  });
+
+  app.post('/api/winnings', requireGuest, async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    if (!e.reveal_at || e.fun_only) return c.json({ error: 'not_revealed' }, 409);
+    const data = await buildBoard(db, e);
+    const g = c.var.guest!;
+    const w = data.payout.winners.find((x) => x.guest_id === g.id);
+    if (!w || w.amount_cents <= 0) return c.json({ error: 'not_a_winner' }, 403);
+    const b = await body(c);
+    const cents = Math.round(Number(b.amount_cents));
+    if (!(cents >= 100 && cents <= w.amount_cents)) return c.json({ error: 'amount_must_be_1_to_your_winnings' }, 400);
+    const [open] = await db.q(`select id, status from gifts where guest_id = $1 and kind = 'winnings'`, [g.id]);
+    if (open?.status === 'received') return c.json({ error: 'already_handed_over' }, 409);
+    if (open) await db.q(`update gifts set amount_cents = $2, created_at = now() where id = $1`, [open.id, cents]);
+    else await db.q(`insert into gifts (event_id, guest_id, name, amount_cents, kind) values ($1, $2, $3, $4, 'winnings')`, [e.id, g.id, g.name, cents]);
+    return c.json({ ok: true });
+  });
+
+  app.delete('/api/winnings', requireGuest, async (c) => {
+    await c.var.db.q(`delete from gifts where guest_id = $1 and kind = 'winnings' and status = 'pledged'`, [c.var.guest!.id]);
     return c.json({ ok: true });
   });
 
@@ -1040,11 +1080,6 @@ export function createApp(
       if (b.fun_only !== undefined) f.fun_only = Boolean(b.fun_only);
       if (b.prize_note !== undefined) f.prize_note = String(b.prize_note).slice(0, 120);
       if (b.fund_note !== undefined) f.fund_note = String(b.fund_note).slice(0, 300);
-      if (b.couple_cut_pct !== undefined) {
-        const n = Number(b.couple_cut_pct);
-        if (!(n >= 0 && n <= 100)) throw new Error('newlyweds_share_must_be_0_to_100');
-        f.couple_cut_pct = n;
-      }
       if (b.lock_at !== undefined) {
         if (b.lock_at === null || b.lock_at === '') f.lock_at = null;
         else {
@@ -1080,7 +1115,7 @@ export function createApp(
     const db = c.var.db;
     const e = c.var.event;
     const rows = await db.q(
-      `select gi.id, gi.name, gi.amount_cents, gi.status, gi.created_at, gi.received_at, gi.guest_id
+      `select gi.id, gi.name, gi.amount_cents, gi.status, gi.kind, gi.created_at, gi.received_at, gi.guest_id
          from gifts gi where gi.event_id = $1
         order by (gi.status = 'pledged') desc, gi.created_at desc`,
       [e.id],

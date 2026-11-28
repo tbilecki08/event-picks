@@ -112,18 +112,9 @@ export function InfoBanner({ event, pot, fund }: { event: PublicEvent; pot: numb
           {event.payment_note && <> · {event.payment_note}</>}
         </div>
         <div className="text-muted text-xs">Pay outside the app. An admin ticks you off when it lands.</div>
-        {(() => {
-          const share = Math.round(pot * event.couple_cut_pct / 100);
-          const total = fund ?? share;
-          if (total <= 0) return null;
-          return (
-            <div className="text-gold text-xs mt-0.5">
-              💍 Honeymoon fund so far: <b>{money(total)}</b>
-              {share > 0 && total > share && <span className="text-muted"> (incl. {money(share)} from the pot)</span>}
-              {share > 0 && total === share && <span className="text-muted"> ({event.couple_cut_pct}% of the pot)</span>}
-            </div>
-          );
-        })()}
+        {fund != null && fund > 0 && (
+          <div className="text-gold text-xs mt-0.5">💍 Honeymoon fund so far: <b>{money(fund)}</b></div>
+        )}
       </div>
       <div className="text-right">
         <div className="text-[10px] uppercase tracking-widest text-muted">Pot</div>

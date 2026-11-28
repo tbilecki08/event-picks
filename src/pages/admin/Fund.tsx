@@ -4,7 +4,7 @@ import { Btn, Loading } from '../../ui';
 import { errText, useAdmin } from './Admin';
 import { ConfirmBtn } from './Queue';
 
-interface Gift { id: string; name: string; amount_cents: number; status: 'pledged' | 'received'; created_at: string; received_at: string | null; guest_id: string | null }
+interface Gift { id: string; name: string; amount_cents: number; status: 'pledged' | 'received'; kind: 'gift' | 'winnings'; created_at: string; received_at: string | null; guest_id: string | null }
 interface Totals { received_cents: number; received_count: number; pledged_cents: number; pledged_count: number; pot_share_cents: number; fund_total_cents: number }
 
 export default function Fund() {
@@ -58,7 +58,7 @@ export default function Fund() {
       <div className="grid grid-cols-3 gap-2 text-center">
         <Stat label="Fund total" value={money(t.fund_total_cents)} />
         <Stat label="Gifts received" value={`${money(t.received_cents)}`} sub={`${t.received_count} gift${t.received_count === 1 ? '' : 's'}`} />
-        {event.fun_only ? <Stat label="Share of pot" value="—" sub="for fun only" /> : <Stat label="Share of pot" value={money(t.pot_share_cents)} sub={`${event.couple_cut_pct}%`} />}
+        <Stat label="Promised" value={money(t.pledged_cents)} sub={`${t.pledged_count} waiting`} />
       </div>
       {t.pledged_count > 0 && <p className="text-sm text-muted">{money(t.pledged_cents)} more promised by {t.pledged_count} guest{t.pledged_count === 1 ? '' : 's'}, waiting to be confirmed.</p>}
       {err && <p className="text-sm text-red-300">{err}</p>}
@@ -66,7 +66,7 @@ export default function Fund() {
 
       <section className="space-y-2">
         <h2 className="font-display text-lg text-gold">Waiting to arrive ({pledged.length})</h2>
-        <p className="text-xs text-muted">Check Zelle, then tap Received. Only received gifts count toward the fund.</p>
+        <p className="text-xs text-muted">Check Zelle, then tap Received. For a gift “from winnings”, tap Received once you've handed the winner their prize minus that amount. Only received gifts count toward the fund.</p>
         {pledged.length === 0 && <p className="text-sm text-muted">Nothing waiting.</p>}
         {pledged.map((g) => <Row key={g.id} g={g} tz={event.timezone} onMark={mark} onRemove={remove} />)}
       </section>
@@ -98,7 +98,8 @@ function Row({ g, tz, onMark, onRemove }: { g: Gift; tz: string; onMark: (g: Gif
         {got ? '✓ Received' : 'Received?'}
       </button>
       <div className="flex-1">
-        <div className="font-semibold">{g.name} <span className="text-gold">{money(g.amount_cents)}</span></div>
+        <div className="font-semibold">{g.name} <span className="text-gold">{money(g.amount_cents)}</span>
+          {g.kind === 'winnings' && <span className="ml-2 text-[10px] font-bold uppercase bg-gold text-ink px-1.5 py-0.5 rounded">from winnings</span>}</div>
         <div className="text-xs text-muted">{got && g.received_at ? `received ${fmtTime(g.received_at, tz)}` : `promised ${fmtTime(g.created_at, tz)}`}{!g.guest_id && ' · added by admin'}</div>
       </div>
       <ConfirmBtn variant="dark" onConfirm={() => onRemove(g)} confirmText="Delete?">✕</ConfirmBtn>

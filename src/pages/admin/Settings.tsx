@@ -18,7 +18,6 @@ export default function Settings() {
     payout_mode: event.payout_mode,
     split: event.payout_split.map(String),
     prize_paid_only: event.prize_paid_only,
-    couple_cut_pct: String((event as any).couple_cut_pct ?? 0),
     gifts_on: event.gifts_on === true,
     fun_only: (event as any).fun_only === true,
     prize_note: (event as any).prize_note ?? '',
@@ -40,7 +39,6 @@ export default function Settings() {
           couple_names: f.couple_names, wedding_date: f.wedding_date || null, timezone: f.timezone,
           buy_in_cents: Math.round(Number(f.buy_in) * 100), payment_note: f.payment_note,
           payout_mode: f.payout_mode, payout_split: f.split.map(Number), prize_paid_only: f.prize_paid_only,
-          couple_cut_pct: Number(f.couple_cut_pct || 0),
           gifts_on: f.gifts_on, fund_note: f.fund_note,
           fun_only: f.fun_only, prize_note: f.prize_note,
           lock_at: localInputToIso(f.lock_at, f.timezone),
@@ -104,8 +102,6 @@ export default function Settings() {
             ))}
           </div>
         )}
-        <label className="block text-xs text-muted">Honeymoon fund (% of the pot). Set aside for the couple; the winner(s) split the rest. Guests see the dollar amount. 0 = all to winners.
-          <input inputMode="decimal" className={input} value={f.couple_cut_pct} onChange={(e) => set('couple_cut_pct', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="e.g. 25" /></label>
         <label className="flex items-center gap-3 min-h-12 text-sm">
           <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={f.gifts_on} onChange={(e) => set('gifts_on', e.target.checked)} />
           Let guests give extra to the honeymoon fund (optional for them; also on the Fund tab)

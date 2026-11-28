@@ -15,7 +15,7 @@ const db: Db = { q: async (t, p = []) => (await pg.query(t, p as any[])).rows as
 if (process.argv.includes('--demo')) {
   // 130 fake guests with random picks, half paid, some questions resolved
   const [e] = await db.q(`select id from events`);
-  await db.q(`update events set payment_note = 'Venmo @Christie-Jonathan' where id = $1`, [e.id]);
+  await db.q(`update events set payment_note = 'Zelle 555-555-0100 (Christie)' where id = $1`, [e.id]);
   const names = ['Mike R.', 'Aunt Linda', 'Grandpa Joe', 'Sofia', 'Marcus T.', 'Jenna', 'Tyler', 'Priya', 'Big Dave', 'Kat', 'Uncle Ray', 'Bea'];
   await db.q(`insert into guests (event_id, name, name_key, paid, joined_at)
               select $1, n, lower(n), i % 3 <> 0, now() - interval '2 days'

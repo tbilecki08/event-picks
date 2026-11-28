@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, usePoll, fmtTime, pct, cx } from '../lib';
 import { Btn, Chip, GuestNav, InfoBanner, Loading, NotJoined, Title, type PublicEvent } from '../ui';
 import { GiftCard } from '../GiftCard';
+import { WinnerCard } from '../WinnerCard';
 
 export interface QOption { id: string; label: string; count?: number; share?: number; points?: number | null }
 export interface Question {
@@ -22,6 +23,7 @@ export default function Play() {
   const [event, setEvent] = useState<PublicEvent | null>(null);
   const [pot, setPot] = useState(0);
   const [fund, setFund] = useState(0);
+  const [reveal, setReveal] = useState(false);
   const [unauth, setUnauth] = useState(false);
   const [save, setSave] = useState<Record<string, SaveState>>({});
   const pending = useRef<Record<string, Pick>>(loadPending());
@@ -44,7 +46,7 @@ export default function Play() {
   }, 20000);
 
   useEffect(() => {
-    const load = () => api('/api/event').then((d) => { setEvent(d.event); setPot(d.pot_cents); setFund(d.fund_cents ?? 0); }).catch(() => {});
+    const load = () => api('/api/event').then((d) => { setEvent(d.event); setPot(d.pot_cents); setFund(d.fund_cents ?? 0); setReveal(Boolean(d.reveal)); }).catch(() => {});
     load();
     const t = setInterval(() => { if (!document.hidden) load(); }, 60000);
     return () => clearInterval(t);
@@ -135,6 +137,7 @@ export default function Play() {
       </div>
 
       <div className="px-4 pt-6 space-y-6">
+        <WinnerCard reveal={reveal} />
         <Title sub="Tap to pick. Change your mind any time before lock.">Place Your Bets</Title>
         <InfoBanner event={event} pot={pot} fund={fund} />
         <GiftCard event={event} />

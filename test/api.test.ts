@@ -335,11 +335,11 @@ describe('hide from TV and winner reveal', () => {
     expect(row.points).toBeGreaterThan(0);
     expect(b.feed.find((f: any) => f.id === q.id).correct_count).toBe(1);
     expect(b.reveal).toBe(false);
+    // the couple can never take a percentage, even if one is sent
     await req('/api/admin/settings', { method: 'PUT', admin: true, json: { couple_cut_pct: 50 } });
-    expect((await req('/api/admin/settings', { method: 'PUT', admin: true, json: { couple_cut_pct: 150 } })).status).toBe(400);
     await req('/api/admin/guests/' + g.id, { method: 'PUT', admin: true, json: { paid: true } });
     const bb = await board();
-    expect([bb.payout.pot_cents, bb.payout.couple_cents, bb.payout.winners[0].amount_cents]).toEqual([2000, 1000, 1000]);
+    expect([bb.payout.pot_cents, bb.payout.couple_cents, bb.payout.winners[0].amount_cents]).toEqual([2000, 0, 2000]);
     await req('/api/admin/reveal', { admin: true, json: { show: true } });
     expect((await board()).reveal).toBe(true);
     await req('/api/admin/reveal', { admin: true, json: { show: false } });
@@ -351,7 +351,6 @@ describe('honeymoon fund gifts', () => {
   it('pledges become fund money only when received, and never touch the prize pot', async () => {
     await resetDb();
     adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
-    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { couple_cut_pct: 10 } });
     const t = await join('Aunt Linda');
     // off until an admin turns them on
     expect((await req('/api/event')).data.event.gifts_on).toBe(false);
@@ -366,17 +365,17 @@ describe('honeymoon fund gifts', () => {
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ amount_cents: 5000, status: 'pledged' });
     let b = await board();
-    expect(b.fund).toEqual({ pot_share_cents: 200, gifts_cents: 0, gift_count: 0, total_cents: 200 });
+    expect(b.fund).toEqual({ pot_share_cents: 0, gifts_cents: 0, gift_count: 0, total_cents: 0 });
     const list = (await req('/api/admin/gifts', { admin: true })).data;
     expect(list.totals.pledged_cents).toBe(5000);
     await req(`/api/admin/gifts/${list.gifts[0].id}`, { method: 'PUT', admin: true, json: { received: true } });
     await req('/api/admin/gifts', { admin: true, json: { name: 'Grandma Rose', amount_cents: 10000 } }); // not playing
     b = await board();
-    expect(b.fund).toEqual({ pot_share_cents: 200, gifts_cents: 15000, gift_count: 2, total_cents: 15200 });
+    expect(b.fund).toEqual({ pot_share_cents: 0, gifts_cents: 15000, gift_count: 2, total_cents: 15000 });
     expect(b.pot_cents).toBe(2000);                         // pot unchanged by gifts
-    expect(b.payout.winners[0].amount_cents).toBe(1800);    // winner gets pot minus 10%
+    expect(b.payout.winners[0].amount_cents).toBe(2000);    // winner gets the whole pot
     const ev = (await req('/api/event')).data;
-    expect(ev.fund_cents).toBe(15200);
+    expect(ev.fund_cents).toBe(15000);
     // a received gift can't be cancelled by the guest
     await req('/api/gifts/pledge', { method: 'DELETE', token: t });
     expect((await req('/api/gifts', { token: t })).data.gifts).toHaveLength(1);
@@ -392,7 +391,7 @@ describe('for fun only', () => {
   it('removes all money but keeps points, ranks, champions and gifts', async () => {
     await resetDb();
     adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
-    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { couple_cut_pct: 20, gifts_on: true } });
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { gifts_on: true } });
     const a = await join('Ana'), b = await join('Ben');
     const q = (await questions(a))[0];
     await req(`/api/picks/${q.id}`, { method: 'PUT', token: a, json: { option_id: q.options[0].id } });
@@ -409,10 +408,44 @@ describe('for fun only', () => {
     expect((await req('/api/gifts', { token: b })).data.gifts).toHaveLength(1);       // gifts still work
     // admin still sees the real money settings, and turning fun-only off restores them
     const raw = (await req('/api/admin/settings', { admin: true })).data.event;
-    expect([raw.buy_in_cents, raw.couple_cut_pct, raw.fun_only]).toEqual([2000, 20, true]);
+    expect([raw.buy_in_cents, raw.fun_only]).toEqual([2000, true]);
     await req('/api/admin/settings', { method: 'PUT', admin: true, json: { fun_only: false } });
     const back = await board();
     expect([back.event.buy_in_cents, back.pot_cents]).toEqual([2000, 2000]);
+  });
+});
+
+describe("winner's optional donation", () => {
+  it('only the winner, only after the reveal, up to their winnings; private from the public board', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    const w = await join('Winnie'), l = await join('Lou');
+    const q = (await questions(w))[0];
+    await req(`/api/picks/${q.id}`, { method: 'PUT', token: w, json: { option_id: q.options[0].id } });
+    await req(`/api/admin/questions/${q.id}/resolve`, { admin: true, json: { option_id: q.options[0].id } });
+    for (const g of (await req('/api/admin/guests', { admin: true })).data.guests)
+      await req(`/api/admin/guests/${g.id}`, { method: 'PUT', admin: true, json: { paid: true } });
+    // pot $40, Winnie wins it all
+    expect((await req('/api/winnings', { token: w })).data.winner).toBe(false);                  // not revealed yet
+    expect((await req('/api/winnings', { token: w, json: { amount_cents: 1000 } })).status).toBe(409);
+    await req('/api/admin/reveal', { admin: true, json: { show: true } });
+    clearBoardCache();
+    expect((await req('/api/winnings', { token: w })).data).toMatchObject({ winner: true, amount_cents: 4000, gift: null });
+    expect((await req('/api/winnings', { token: l })).data.winner).toBe(false);
+    expect((await req('/api/winnings', { token: l, json: { amount_cents: 500 } })).status).toBe(403);
+    expect((await req('/api/winnings', { token: w, json: { amount_cents: 5000 } })).status).toBe(400); // more than won
+    await req('/api/winnings', { token: w, json: { amount_cents: 1000 } });
+    await req('/api/winnings', { token: w, json: { amount_cents: 1500 } });                     // change of heart
+    expect((await req('/api/winnings', { token: w })).data.gift).toMatchObject({ amount_cents: 1500, status: 'pledged' });
+    const bd = await board();
+    expect(JSON.stringify(bd)).not.toContain('1500');                                              // not public
+    expect(bd.payout.winners[0].amount_cents).toBe(4000);                                          // payout unchanged
+    const admin = (await req('/api/admin/gifts', { admin: true })).data.gifts;
+    expect(admin).toEqual([expect.objectContaining({ name: 'Winnie', amount_cents: 1500, kind: 'winnings' })]);
+    // not mixed up with regular gifts
+    expect((await req('/api/gifts', { token: w })).data.gifts).toHaveLength(0);
+    await req('/api/winnings', { method: 'DELETE', token: w });                                    // "no thanks" after all
+    expect((await req('/api/admin/gifts', { admin: true })).data.gifts).toHaveLength(0);
   });
 });
 
