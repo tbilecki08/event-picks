@@ -118,11 +118,6 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
           Buy-in <b className="text-gold">{money(event.buy_in_cents)}</b>
           {event.payment_note && <> · {event.payment_note}</>}
         </div>
-        {hasPayOptions(event) && (
-          <button onClick={() => setShowPay(!showPay)} className="mt-1.5 min-h-10 px-3 rounded-md bg-gold text-ink font-bold text-sm">
-            {showPay ? 'Hide payment options' : 'Pay my buy-in'}
-          </button>
-        )}
         <div className="mt-1 rounded bg-ink/40 border border-gold/30 px-2 py-1.5 text-xs leading-snug">
           <b className="text-gold">Important:</b> put {guestName ? <>your name <b className="text-ivory whitespace-nowrap">“{guestName}”</b></> : <>your name exactly as you entered it here</>} in the Zelle memo so we can mark you as paid.{event.apple_pay_phone && <> Paying with Apple Cash? Your name is already in the iMessage.</>}
         </div>
@@ -135,6 +130,13 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
         <div className="font-display text-xl font-bold text-gold">{money(pot)}</div>
       </div>
     </div>
+    {hasPayOptions(event) && (
+      <div className="flex justify-center pt-3">
+        <button onClick={() => setShowPay(!showPay)} className="min-h-11 px-6 rounded-md bg-gold text-ink font-bold text-sm">
+          {showPay ? 'Hide payment options' : 'Pay my buy-in'}
+        </button>
+      </div>
+    )}
     {showPay && <div className="pt-3"><PayCard event={event} guestName={guestName} /></div>}
     </div>
   );
