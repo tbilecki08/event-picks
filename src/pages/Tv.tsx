@@ -97,12 +97,12 @@ export default function Tv() {
             </div>
 
             {/* side column */}
-            <aside className="w-[460px] flex flex-col gap-6">
-              <div className="rounded-xl bg-oxblood/60 border border-gold/50 p-6 min-h-[250px]">
+            <aside className="w-[460px] flex flex-col gap-4">
+              <div className="rounded-xl bg-oxblood/60 border border-gold/50 px-6 pt-6 pb-7 shrink-0">
                 <div className="text-gold uppercase tracking-[.3em] text-lg">Just resolved</div>
                 {latest ? (
                   <div key={latest.id} className="pop">
-                    <p className="text-3xl mt-3 leading-snug">{latest.prompt}</p>
+                    <p className="text-3xl mt-3 leading-snug line-clamp-2">{latest.prompt}</p>
                     <div className="flex items-center gap-4 mt-5">
                       <Chip value={latest.correct_points ?? ''} size={86} />
                       <div>
@@ -116,7 +116,7 @@ export default function Tv() {
               <div className="mt-auto flex flex-col items-center rounded-xl bg-ink-3 px-5 pt-5 pb-4 border border-gold/30 text-center">
                 {qr && (
                   <div className="bg-ivory rounded-lg p-3">
-                    <img src={qr} alt="Join QR code" className="w-[270px] h-[270px] block" />
+                    <img src={qr} alt="Join QR code" className="w-[256px] h-[256px] block" />
                   </div>
                 )}
                 <div className="font-display font-bold text-[34px] leading-tight mt-3">Scan to join the game</div>
