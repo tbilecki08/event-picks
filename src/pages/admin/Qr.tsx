@@ -19,7 +19,7 @@ export default function Qr() {
       style={{ outline: '1.5px solid #C9A24B', outlineOffset: -10, border: '6px solid #5B1A22' }}>
       <div className="text-[10px] tracking-[.4em] uppercase text-[#5B1A22]">The House of</div>
       <div className="font-display font-black text-3xl leading-tight mt-1">{first} <span className="italic text-[#C9A24B]">&amp;</span> {second}</div>
-      <div className="font-display text-xl font-bold mt-2">Place Your Bets</div>
+      <div className="font-display text-xl font-bold mt-2">Make Your Picks</div>
       <div className="w-40 h-40 my-3" dangerouslySetInnerHTML={{ __html: svg }} />
       <div className="text-sm">Scan, type your name, and call the night.</div>
       <div className="text-xs mt-1 text-[#5B1A22]">Long shots pay big · Buy-in {money(event.buy_in_cents)}</div>

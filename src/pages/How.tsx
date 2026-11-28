@@ -41,7 +41,7 @@ export default function How() {
 
   return (
     <main className="max-w-md mx-auto px-4 pt-6 pb-28 space-y-5">
-      <Title sub="Everything, in plain English. No betting experience needed.">How It Works</Title>
+      <Title sub="Everything, in plain English. No experience needed.">How It Works</Title>
 
       <div className="deco rounded-lg bg-oxblood/50 p-5 space-y-2">
         <p className="font-display text-lg font-bold text-gold">The short version</p>
@@ -67,7 +67,7 @@ export default function How() {
             )}
             <p>The most you can ever spend is the buy-in. There's nothing else to pay and no way to owe money.</p>
           </>
-        ) : <p>It's free to play. There's no buy-in and no betting money. {e.fun_only && <>You're playing for <b className="text-gold">{e.prize_note || 'bragging rights'}</b>.</>}</p>}
+        ) : <p>It's free to play. There's no buy-in and no money involved. {e.fun_only && <>You're playing for <b className="text-gold">{e.prize_note || 'bragging rights'}</b>.</>}</p>}
       </Section>
 
       <Section n={2} title="Making your picks">
@@ -152,7 +152,7 @@ export default function How() {
 
       <section className="rounded-lg bg-ink-2 border border-ivory/10 p-5 space-y-3">
         <h2 className="font-display text-xl font-bold text-gold">Quick questions</h2>
-        <Faq q="Do I have to pay to play?" a={e.buy_in_cents > 0 ? 'No. Anyone can play for fun. You only need to pay the buy-in if you want a shot at the prize.' : 'No, it’s free. There’s no betting money at all.'} />
+        <Faq q="Do I have to pay to play?" a={e.buy_in_cents > 0 ? 'No. Anyone can play for fun. You only need to pay the buy-in if you want a shot at the prize.' : 'No, it’s free. There’s no money involved at all.'} />
         {e.buy_in_cents > 0 && <Faq q="Can I lose more than the buy-in?" a="No. Wrong answers are worth 0 points. The buy-in is the only money involved." />}
         <Faq q="I joined late. Can I still play?" a="Yes. You can answer anything still open and follow the leaderboard. Questions that already locked can't be picked." />
         <Faq q="My phone died. What now?" a="Open the link on any phone, type the same name, and enter your PIN. All your picks will be there. If you forgot the PIN, ask a helper to reset it." />

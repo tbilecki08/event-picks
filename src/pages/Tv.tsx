@@ -93,7 +93,7 @@ export default function Tv() {
           <div className="flex-1 flex gap-12 min-h-0 overflow-hidden">
             {/* leaderboard */}
             <div className="flex-1 relative" style={{ height: ROW * 10 }}>
-              {top.length === 0 && <p className="font-display italic text-4xl text-muted text-center mt-40">Scan the code to place your bets.</p>}
+              {top.length === 0 && <p className="font-display italic text-4xl text-muted text-center mt-40">Scan the code to make your picks.</p>}
               {top.length > 0 && !started && (
                 <p className="absolute left-0 right-0 text-center text-2xl text-muted italic font-display" style={{ top: top.length * ROW + 6 }}>Rankings start after the first result is in.</p>
               )}
@@ -150,7 +150,7 @@ export default function Tv() {
                   <span key={i} className="px-10"><span className="text-gold">◆</span> {f.prompt} <b className="text-gold">{f.correct_label}</b> pays {f.correct_points}</span>
                 ))}
               </div>
-            ) : <span className="text-2xl text-muted px-6">Place your bets. Long shots pay big, and love is a sure thing.</span>}
+            ) : <span className="text-2xl text-muted px-6">Make your picks. Long shots pay big, and love is a sure thing.</span>}
           </div>
         </div>
         {celebrate && !reveal && <Celebration key={celebrate.id + (celebrate.resolved_at ?? '')} f={celebrate} />}

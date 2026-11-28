@@ -71,7 +71,7 @@ export default function Join() {
         <div className="rule my-5 text-xs tracking-[.3em] uppercase">
           {event?.wedding_date ? new Date(event.wedding_date + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : 'Wedding Night'}
         </div>
-        <p className="font-display text-2xl font-bold">Place your bets.</p>
+        <p className="font-display text-2xl font-bold">Make your picks.</p>
         <p className="text-sm text-muted mt-2">
           Call the cake smash, the happy tears and the toasts. Long shots pay big, and love is a sure thing.
         </p>

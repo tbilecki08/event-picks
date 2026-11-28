@@ -77,7 +77,7 @@ export default function Live() {
             <li key={r.guest_id}><Row r={r.guest_id === me?.id ? { ...r, name: me!.name } : r} me={r.guest_id === me?.id} payout={winners.get(r.guest_id)} started={scoringStarted(b)} /></li>
           ))}
         </ol>
-        {b.leaderboard.length === 0 && <p className="text-center text-muted text-sm">No one's placed a bet yet.</p>}
+        {b.leaderboard.length === 0 && <p className="text-center text-muted text-sm">No one's made any picks yet.</p>}
         {b.leaderboard.length > 0 && !scoringStarted(b) && <p className="text-center text-muted text-xs italic">Rankings start after the first result is in.</p>}
       </section>
 
@@ -120,7 +120,7 @@ export default function Live() {
       {open.length > 0 && (
         <section className="space-y-2">
           <h2 className="rule font-display text-lg font-bold tracking-widest uppercase">Still open</h2>
-          <p className="text-center text-sm text-muted">{open.length} question{open.length === 1 ? '' : 's'} still taking bets.</p>
+          <p className="text-center text-sm text-muted">{open.length} question{open.length === 1 ? '' : 's'} still taking picks.</p>
           {me && <Link to="/play" className="block"><Btn className="w-full">Make my picks</Btn></Link>}
         </section>
       )}

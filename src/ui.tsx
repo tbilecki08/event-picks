@@ -97,7 +97,7 @@ export function InfoBanner({ event, pot, fund }: { event: PublicEvent; pot: numb
         <Chip value="🏆" size={34} />
         <div className="flex-1 leading-snug">
           <div>Playing for: <b className="text-gold">{prizeLabel(event)}</b></div>
-          <div className="text-muted text-xs">Free to play. No buy-in, no betting money, just points and glory.</div>
+          <div className="text-muted text-xs">Free to play. No buy-in, no money involved, just points and glory.</div>
           {fund != null && fund > 0 && <div className="text-gold text-xs mt-0.5">💍 Honeymoon fund so far: <b>{money(fund)}</b></div>}
         </div>
       </div>

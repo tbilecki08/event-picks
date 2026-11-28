@@ -138,7 +138,7 @@ export default function Play() {
 
       <div className="px-4 pt-6 space-y-6">
         <WinnerCard reveal={reveal} />
-        <Title sub="Tap to pick. Change your mind any time before lock.">Place Your Bets</Title>
+        <Title sub="Tap to pick. Change your mind any time before lock.">Make Your Picks</Title>
         <InfoBanner event={event} pot={pot} fund={fund} />
         <GiftCard event={event} />
         <p className="text-xs text-muted text-center leading-relaxed">
