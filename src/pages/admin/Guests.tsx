@@ -4,7 +4,7 @@ import { Btn, Loading } from '../../ui';
 import { errText, useAdmin } from './Admin';
 import { ConfirmBtn } from './Queue';
 
-interface G { id: string; name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean; paid_claimed_at: string | null; paid_method: string | null }
+interface G { id: string; name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null }
 
 export default function Guests() {
   const { event } = useAdmin();
@@ -57,13 +57,13 @@ export default function Guests() {
       )}
       {awaiting.length > 0 && (
         <section className="rounded-md border-2 border-gold/60 bg-oxblood/30 p-3 space-y-2">
-          <h2 className="font-display text-lg font-bold text-gold">Says they paid · check your {awaiting.some((g) => g.paid_method === 'apple_cash') ? 'Zelle / Apple Cash' : 'Zelle'} ({awaiting.length})</h2>
+          <h2 className="font-display text-lg font-bold text-gold">Says they paid · to check ({awaiting.length})</h2>
           <p className="text-xs text-muted">Find each payment, then confirm it. “Not received” tells the guest to check and try again.</p>
           {awaiting.map((g) => (
             <div key={g.id} className="rounded-md bg-ink-2 border border-ivory/10 p-2">
               <div className="font-semibold">{g.name}</div>
               <div className="text-xs text-muted">
-                {money(data.buy_in_cents)} by {METHOD[g.paid_method ?? 'other'] ?? 'other'} · said paid {fmtTime(g.paid_claimed_at!, event.timezone, true)}
+                {money(data.buy_in_cents)} by {g.paid_method === 'other' && g.paid_note ? <b className="text-ivory">“{g.paid_note}”</b> : METHOD[g.paid_method ?? 'other'] ?? 'other'} · said paid {fmtTime(g.paid_claimed_at!, event.timezone, true)}
               </div>
               <div className="grid grid-cols-2 gap-2 mt-2">
                 <Btn onClick={() => update(g, { paid: true }, `${g.name} is marked paid.`)}>✓ Confirm paid</Btn>

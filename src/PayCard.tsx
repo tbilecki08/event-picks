@@ -63,7 +63,7 @@ export function PayCard({ event, guestName }: { event: PublicEvent; guestName?: 
   );
 }
 
-type PayState = { paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_claim_rejected_at: string | null };
+type PayState = { paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null };
 const METHOD_LABEL: Record<string, string> = { zelle: 'Zelle', apple_cash: 'Apple Cash', other: 'another way' };
 
 /** Under the buy-in box: pay options, then "I've sent my buy-in" -> awaiting the admin's check -> paid. */
@@ -72,14 +72,16 @@ export function BuyInStatus({ event, guestName }: { event: PublicEvent; guestNam
   const [showPay, setShowPay] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [other, setOther] = useState(false);
+  const [note, setNote] = useState('');
   if (!data) return null;
 
   async function claim(method: string | null) {
     setBusy(true);
     try {
-      const r = await api<PayState>('/api/me/paid-claim', method ? { json: { method } } : { method: 'DELETE' });
+      const r = await api<PayState>('/api/me/paid-claim', method ? { json: { method, note } } : { method: 'DELETE' });
       setData({ ...data!, ...r });
-      setChoosing(false); setShowPay(false);
+      setChoosing(false); setShowPay(false); setOther(false); setNote('');
     } catch { /* keep the current state */ }
     setBusy(false);
   }
@@ -95,7 +97,9 @@ export function BuyInStatus({ event, guestName }: { event: PublicEvent; guestNam
     return (
       <div className="pt-3 text-center">
         <div className="rounded-md bg-ink/40 border border-gold/40 px-3 py-2 text-sm">
-          ⏳ Thanks! You sent your buy-in with <b className="text-gold">{METHOD_LABEL[data.paid_method ?? 'other'] ?? 'another way'}</b>.
+          ⏳ Thanks! You sent your buy-in {data.paid_method === 'other' && data.paid_note
+            ? <>by <b className="text-gold">“{data.paid_note}”</b></>
+            : <>with <b className="text-gold">{METHOD_LABEL[data.paid_method ?? 'other'] ?? 'another way'}</b></>}.
           <div className="text-xs text-muted mt-0.5">We'll check it and mark you as paid soon.</div>
         </div>
         <button className="mt-1 text-xs text-muted underline min-h-8" disabled={busy} onClick={() => claim(null)}>Oops, I haven't sent it yet</button>
@@ -126,10 +130,18 @@ export function BuyInStatus({ event, guestName }: { event: PublicEvent; guestNam
             <div className="text-xs text-muted mb-1.5">How did you send it?</div>
             <div className="flex flex-wrap justify-center gap-2">
               {methods.map(([m, label]) => (
-                <button key={m} disabled={busy} onClick={() => claim(m)} className="min-h-11 px-4 rounded-md bg-ivory text-ink font-bold text-sm">{label}</button>
+                <button key={m} disabled={busy} onClick={() => (m === 'other' ? setOther(true) : claim(m))}
+                  className={'min-h-11 px-4 rounded-md font-bold text-sm ' + (m === 'other' && other ? 'bg-gold text-ink' : 'bg-ivory text-ink')}>{label}</button>
               ))}
             </div>
-            <button className="mt-1 text-xs text-muted underline min-h-8" onClick={() => setChoosing(false)}>Cancel</button>
+            {other && (
+              <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (note.trim()) claim('other'); }}>
+                <input autoFocus value={note} maxLength={100} onChange={(e) => setNote(e.target.value)}
+                  placeholder="How? e.g. cash to Christie" className="flex-1 min-w-0 min-h-11 rounded-md bg-ivory text-ink px-3" />
+                <button type="submit" disabled={busy || !note.trim()} className="min-h-11 px-4 rounded-md bg-gold text-ink font-bold text-sm disabled:opacity-40">Send</button>
+              </form>
+            )}
+            <button className="mt-1 text-xs text-muted underline min-h-8" onClick={() => { setChoosing(false); setOther(false); }}>Cancel</button>
           </div>
         )}
       </div>

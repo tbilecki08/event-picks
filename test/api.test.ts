@@ -514,7 +514,7 @@ describe('payment options', () => {
 
   it('adds the payment columns to an older database automatically', async () => {
     await resetDb();
-    await pg.exec(`drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at; alter table guests drop column paid_claimed_at, drop column paid_method, drop column paid_claim_rejected_at;`);
+    await pg.exec(`drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at; alter table guests drop column paid_claimed_at, drop column paid_method, drop column paid_claim_rejected_at, drop column paid_note;`);
     (await import('../worker/app')).resetSchemaCheck();
     const ev = (await req('/api/event')).data.event;
     expect(ev.apple_pay_phone).toBe('');
@@ -549,6 +549,10 @@ describe('paid claims', () => {
     await req('/api/me/paid-claim', { token: t, json: { method: 'zelle' } });
     me = (await req('/api/me', { token: t })).data.guest;
     expect(me.paid_claim_rejected_at).toBeNull();
+    // "other" needs a note saying how
+    expect((await req('/api/me/paid-claim', { token: t, json: { method: 'other' } })).status).toBe(400);
+    expect((await req('/api/me/paid-claim', { token: t, json: { method: 'other', note: '  cash to   Christie ' } })).data.paid_note).toBe('cash to Christie');
+    expect((await req('/api/admin/guests', { admin: true })).data.guests[0].paid_note).toBe('cash to Christie');
     // undo, re-claim, then confirm
     await req('/api/me/paid-claim', { method: 'DELETE', token: t });
     expect((await req('/api/admin/guests/awaiting', { admin: true })).data.awaiting).toBe(0);

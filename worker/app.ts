@@ -142,18 +142,19 @@ async function ensureSchema(db: Db) {
   const [{ n }] = await db.q<{ n: number }>(
     `select count(*)::int as n from information_schema.columns
       where table_schema = 'public'
-        and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv', 'paid_claimed_at', 'paid_method', 'paid_claim_rejected_at'))
+        and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv', 'paid_claimed_at', 'paid_method', 'paid_claim_rejected_at', 'paid_note'))
           or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note', 'theme', 'apple_pay_phone', 'pay_message', 'zelle_qr_at')))`,
   );
   const [{ g }] = await db.q<{ g: boolean }>(
     `select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'gifts' and column_name = 'kind') as g`,
   );
-  if (n < 15 || !g) {
+  if (n < 16 || !g) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table guests add column if not exists paid_claimed_at timestamptz`);
     await db.q(`alter table guests add column if not exists paid_method text`);
     await db.q(`alter table guests add column if not exists paid_claim_rejected_at timestamptz`);
+    await db.q(`alter table guests add column if not exists paid_note text`);
     await db.q(`alter table events add column if not exists reveal_at timestamptz`);
     await db.q(`alter table events add column if not exists couple_cut_pct numeric not null default 0`);
     await db.q(`alter table events add column if not exists gifts_on boolean not null default false`);
@@ -494,8 +495,8 @@ export function createApp(
   });
 
   async function payStatus(db: Db, guestId: string) {
-    const [r] = await db.q<{ paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_claim_rejected_at: string | null }>(
-      `select paid, paid_claimed_at, paid_method, paid_claim_rejected_at from guests where id = $1`, [guestId]);
+    const [r] = await db.q<{ paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null }>(
+      `select paid, paid_claimed_at, paid_method, paid_note, paid_claim_rejected_at from guests where id = $1`, [guestId]);
     return r;
   }
 
@@ -507,17 +508,21 @@ export function createApp(
     if (e.fun_only) return c.json({ error: 'no_buy_in' }, 400);
     const b = await body(c);
     const method = ['zelle', 'apple_cash', 'other'].includes(b.method) ? b.method : 'other';
+    // "Other": the guest says how (e.g. "cash to Christie's mom") so the admin knows where to look.
+    const note = method === 'other' ? String(b.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+    if (method === 'other' && !note) return c.json({ error: 'say_how_you_paid' }, 400);
     await db.q(
-      `update guests set paid_claimed_at = now(), paid_method = $2, paid_claim_rejected_at = null where id = $1 and not paid`,
-      [g.id, method],
+      `update guests set paid_claimed_at = now(), paid_method = $2, paid_note = nullif($3, ''), paid_claim_rejected_at = null
+        where id = $1 and not paid`,
+      [g.id, method, note],
     );
-    await audit(db, e.id, 'guest_claimed_paid', { id: g.id, name: g.name, method });
+    await audit(db, e.id, 'guest_claimed_paid', { id: g.id, name: g.name, method, note: note || undefined });
     return c.json({ ok: true, ...(await payStatus(db, g.id)) });
   });
   app.delete('/api/me/paid-claim', requireGuest, async (c) => {
     const db = c.var.db;
     const g = c.var.guest!;
-    await db.q(`update guests set paid_claimed_at = null, paid_method = null where id = $1 and not paid`, [g.id]);
+    await db.q(`update guests set paid_claimed_at = null, paid_method = null, paid_note = null where id = $1 and not paid`, [g.id]);
     await audit(db, c.var.event.id, 'guest_unclaimed_paid', { id: g.id, name: g.name });
     return c.json({ ok: true, ...(await payStatus(db, g.id)) });
   });
@@ -1082,7 +1087,7 @@ export function createApp(
     );
     const rows = await db.q(
       `select g.id, g.name, g.paid, g.paid_at, g.joined_at, g.hidden_on_tv, (g.pin_hash is not null) as has_pin,
-              g.paid_claimed_at, g.paid_method,
+              g.paid_claimed_at, g.paid_method, g.paid_note,
               (select count(*)::int from picks p join questions q on q.id = p.question_id
                 where p.guest_id = g.id and q.status not in ('draft','void')) as answered,
               exists (select 1 from picks p where p.guest_id = g.id and p.question_id = $2) as has_tiebreaker
