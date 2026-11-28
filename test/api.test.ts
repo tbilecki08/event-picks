@@ -112,7 +112,7 @@ describe('picks, locking, privacy, odds, scoring', () => {
     tokens = [];
     for (let i = 0; i < 130; i++) tokens.push(await join(`Guest ${i}`));
     const qs = await questions(tokens[0]);
-    expect(qs).toHaveLength(41);
+    expect(qs).toHaveLength(46);
     q1 = qs[0];
     q3 = qs[2];
     expect((await req(`/api/picks/${q1.id}`, { method: 'PUT', token: tokens[0], json: { option_id: q1.options[1].id } })).status).toBe(200);
@@ -153,7 +153,8 @@ describe('picks, locking, privacy, odds, scoring', () => {
   });
 
   it('example B: 4 options split 60/40/20/10 pays 22/33/64/100', async () => {
-    const q19 = (await questions(tokens[0]))[18];
+    const fourWay = (qs: any[]) => qs.find((q) => q.prompt === 'Who hits the floor first after the first dance?');
+    const q19 = fourWay(await questions(tokens[0]));
     await req(`/api/admin/questions/${q19.id}/reopen`, { admin: true, json: { minutes: 10 } });
     const split = [60, 40, 20, 10];
     let g = 0;
@@ -162,7 +163,7 @@ describe('picks, locking, privacy, odds, scoring', () => {
       expect(r.status).toBe(200);
     }
     await req(`/api/admin/questions/${q19.id}/lock`, { admin: true, json: {} });
-    const after = (await questions(tokens[0]))[18];
+    const after = fourWay(await questions(tokens[0]));
     expect(after.options.map((o: any) => o.points)).toEqual([22, 33, 64, 100]);
   });
 
@@ -505,7 +506,7 @@ describe('category ordering', () => {
 });
 
 describe('scale and reset', () => {
-  it('130 guests x 41 questions: board builds quickly', async () => {
+  it('130 guests x 46 questions: board builds quickly', async () => {
     await resetDb();
     adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
     const [e] = await db.q(`select id from events`);
@@ -535,7 +536,7 @@ describe('scale and reset', () => {
     const r = await req('/api/admin/reset', { admin: true, json: { confirm: 'RESET' } });
     expect(r.data.guests_removed).toBe(130);
     const qs = (await req('/api/admin/questions', { admin: true })).data.questions;
-    expect(qs).toHaveLength(41);
+    expect(qs).toHaveLength(46);
     expect(qs.every((q: any) => q.status === 'open')).toBe(true);
     const log = (await req('/api/admin/audit', { admin: true })).data.log;
     expect(log[0].action).toBe('reset_event_data');
