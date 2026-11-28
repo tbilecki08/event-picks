@@ -16,6 +16,7 @@ export interface PublicEvent {
   fund_note: string;
   fun_only: boolean;
   prize_note: string;
+  theme: string;
   lock_at: string | null;
   tiebreaker_question_id: string | null;
 }

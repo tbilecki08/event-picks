@@ -467,6 +467,17 @@ describe('settings saved as text-inside-JSON by older versions', () => {
   });
 });
 
+describe('color themes', () => {
+  it('defaults to speakeasy, accepts known themes, rejects others', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    expect((await req('/api/event')).data.event.theme).toBe('speakeasy');
+    expect((await req('/api/admin/settings', { method: 'PUT', admin: true, json: { theme: 'neon' } })).status).toBe(400);
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { theme: 'emerald' } });
+    expect((await board()).event.theme).toBe('emerald');
+  });
+});
+
 describe('scale and reset', () => {
   it('130 guests x 41 questions: board builds quickly', async () => {
     await resetDb();

@@ -147,7 +147,7 @@ function Editor({ q, tz, onDone, onClose }: { q?: AQ; tz: string; onDone: () => 
           <label className="col-span-2 text-xs text-muted">Hold open until (optional, overrides global lock; {tz})
             <input type="datetime-local" className={input} value={locksAt} onChange={(e) => setLocksAt(e.target.value)} /></label>
           <label className="col-span-2 flex items-center gap-2 text-sm min-h-12">
-            <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={draft} onChange={(e) => setDraft(e.target.checked)} />
+            <input type="checkbox" className="w-6 h-6 accent-gold" checked={draft} onChange={(e) => setDraft(e.target.checked)} />
             Draft (hidden from guests)
           </label>
         </div>

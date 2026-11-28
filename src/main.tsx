@@ -2,6 +2,7 @@ import { StrictMode, lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import './styles.css';
+import { applyTheme } from './themes';
 import Join from './pages/Join';
 import Play from './pages/Play';
 import Live from './pages/Live';
@@ -20,6 +21,14 @@ function reloadOnce() {
 }
 window.addEventListener('vite:preloadError', (e) => { e.preventDefault(); reloadOnce(); });
 const lazyPage = <T,>(load: () => Promise<T>) => lazy(() => load().catch((err) => { reloadOnce(); throw err; }) as any);
+
+// Follow the event's theme (set by admins). Re-check every minute while visible.
+function syncTheme() {
+  fetch('/api/event', { credentials: 'same-origin' }).then((r) => r.json()).then((d: any) => applyTheme(d?.event?.theme)).catch(() => {});
+}
+syncTheme();
+setInterval(() => { if (!document.hidden) syncTheme(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncTheme(); });
 
 const Tv = lazyPage(() => import('./pages/Tv'));
 const Admin = lazyPage(() => import('./pages/admin/Admin'));

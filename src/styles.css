@@ -21,6 +21,23 @@
   --font-sans: "Inter", system-ui, sans-serif;
 }
 
+/* Alternate themes: same variable names, different colors (default lives in @theme above). */
+html[data-theme="midnight"] {
+  --color-ink: #0B1020; --color-ink-2: #121A30; --color-ink-3: #1B2440;
+  --color-oxblood: #243A66; --color-oxblood-2: #2F4A80;
+  --color-gold: #C7D0DD; --color-gold-2: #E6ECF4; --color-ivory: #F3F5F9; --color-muted: #9AA4B8;
+}
+html[data-theme="emerald"] {
+  --color-ink: #0B1611; --color-ink-2: #11201A; --color-ink-3: #192C24;
+  --color-oxblood: #1E4A37; --color-oxblood-2: #275C45;
+  --color-gold: #D4AF37; --color-gold-2: #EBCB6B; --color-ivory: #F5F1E4; --color-muted: #A8B2A4;
+}
+html[data-theme="rose"] {
+  --color-ink: #170E14; --color-ink-2: #22141D; --color-ink-3: #2E1C27;
+  --color-oxblood: #6E2F4B; --color-oxblood-2: #85395B;
+  --color-gold: #E7B3A1; --color-gold-2: #F4D3C6; --color-ivory: #FBF1EC; --color-muted: #C3A6AE;
+}
+
 html, body { background: var(--color-ink); color: var(--color-ivory); font-family: var(--font-sans); }
 body { -webkit-tap-highlight-color: transparent; min-height: 100dvh; }
 body::before {
@@ -84,7 +101,7 @@ input, select, textarea { font-size: 16px; } /* no iOS zoom */
 }
 
 /* TV marquee bulbs: two sets swap between bright and dim, like a theater sign */
-@keyframes bulb-blink { 0%, 49.9% { opacity: 1; filter: drop-shadow(0 0 6px #F3D58A); } 50%, 100% { opacity: .22; filter: none; } }
+@keyframes bulb-blink { 0%, 49.9% { opacity: 1; filter: drop-shadow(0 0 6px var(--color-gold-2)); } 50%, 100% { opacity: .22; filter: none; } }
 .bulb-a, .bulb-b { animation: bulb-blink 1s linear infinite; }
 .bulb-b { animation-delay: -.5s; }
 @media (prefers-reduced-motion: reduce) { .bulb-a, .bulb-b { animation-duration: 3s; } }

@@ -94,7 +94,7 @@ export default function How() {
             If <b className="text-gold">{pickers}</b> out of 100 people picked the same answer as you…
           </label>
           <input id="pickers" type="range" min={0} max={100} value={pickers} onChange={(ev) => setPickers(Number(ev.target.value))}
-            className="w-full accent-[#C9A24B] h-8" />
+            className="w-full accent-gold h-8" />
           <div className="flex items-center gap-3">
             <Chip value={pts} size={56} />
             <p className="text-sm">…and you're right, you get <b className="text-gold text-lg">{pts} points</b>.</p>

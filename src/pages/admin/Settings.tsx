@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, fmtTime, isoToLocalInput, localInputToIso } from '../../lib';
 import { Btn } from '../../ui';
+import { THEMES, applyTheme } from '../../themes';
 import { errText, useAdmin } from './Admin';
 import { ConfirmBtn } from './Queue';
 
@@ -20,6 +21,7 @@ export default function Settings() {
     prize_paid_only: event.prize_paid_only,
     gifts_on: event.gifts_on === true,
     fun_only: (event as any).fun_only === true,
+    theme: (event as any).theme || 'speakeasy',
     prize_note: (event as any).prize_note ?? '',
     fund_note: event.fund_note ?? '',
     lock_at: isoToLocalInput(event.lock_at, tz),
@@ -40,10 +42,11 @@ export default function Settings() {
           buy_in_cents: Math.round(Number(f.buy_in) * 100), payment_note: f.payment_note,
           payout_mode: f.payout_mode, payout_split: f.split.map(Number), prize_paid_only: f.prize_paid_only,
           gifts_on: f.gifts_on, fund_note: f.fund_note,
-          fun_only: f.fun_only, prize_note: f.prize_note,
+          fun_only: f.fun_only, prize_note: f.prize_note, theme: f.theme,
           lock_at: localInputToIso(f.lock_at, f.timezone),
         },
       });
+      applyTheme(f.theme);
       setMsg('Saved.');
       reload();
     } catch (e) { setErr(errText(e)); }
@@ -67,6 +70,23 @@ export default function Settings() {
     <div className="space-y-6">
       <section className="space-y-3">
         <h1 className="font-display text-2xl font-bold text-gold">Settings</h1>
+        <div className="space-y-2">
+          <div className="text-xs text-muted">Color theme (changes the whole site and TV for everyone after you save)</div>
+          <div className="grid grid-cols-2 gap-2">
+            {THEMES.map((t) => (
+              <button key={t.id} type="button" onClick={() => { set('theme', t.id); applyTheme(t.id); }}
+                className={`rounded-lg p-3 text-left border-2 transition ${f.theme === t.id ? 'border-gold' : 'border-ivory/15'}`}
+                style={{ background: t.swatch[0] }}>
+                <div className="flex gap-1 mb-2">
+                  {t.swatch.map((c) => <span key={c} className="w-6 h-6 rounded-full border border-white/20" style={{ background: c }} />)}
+                </div>
+                <div className="font-semibold" style={{ color: t.swatch[3] }}>{t.name}{t.id === 'speakeasy' && <span className="text-xs font-normal opacity-70"> (default)</span>}</div>
+                <div className="text-xs" style={{ color: t.swatch[2] }}>{t.blurb}</div>
+              </button>
+            ))}
+          </div>
+          {f.theme !== ((event as any).theme || 'speakeasy') && <p className="text-xs text-gold">Previewing on this screen. Tap Save settings to apply it for everyone.</p>}
+        </div>
         <label className="block text-xs text-muted">Couple names (use &amp;)
           <input className={input} value={f.couple_names} onChange={(e) => set('couple_names', e.target.value)} /></label>
         <div className="grid grid-cols-2 gap-2">
@@ -80,7 +100,7 @@ export default function Settings() {
         {event.lock_at && <p className="text-xs text-muted">Currently: {fmtTime(event.lock_at, tz, true)}</p>}
         <div className={f.fun_only ? 'rounded-lg border-2 border-gold bg-oxblood/40 p-3 space-y-2' : 'rounded-lg border border-ivory/15 p-3 space-y-2'}>
           <label className="flex items-center gap-3 min-h-12 text-sm font-semibold">
-            <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={f.fun_only} onChange={(e) => set('fun_only', e.target.checked)} />
+            <input type="checkbox" className="w-6 h-6 accent-gold" checked={f.fun_only} onChange={(e) => set('fun_only', e.target.checked)} />
             For fun only (no buy-in, no pot, no payouts)
           </label>
           <p className="text-xs text-muted">Guests play for points and bragging rights. All money is hidden everywhere; turning this off brings your money settings back.</p>
@@ -109,7 +129,7 @@ export default function Settings() {
           </div>
         )}
         <label className="flex items-center gap-3 min-h-12 text-sm">
-          <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={f.gifts_on} onChange={(e) => set('gifts_on', e.target.checked)} />
+          <input type="checkbox" className="w-6 h-6 accent-gold" checked={f.gifts_on} onChange={(e) => set('gifts_on', e.target.checked)} />
           Let guests give extra to the honeymoon fund (optional for them; also on the Fund tab)
         </label>
         {f.gifts_on && (
@@ -119,7 +139,7 @@ export default function Settings() {
         <label className="block text-xs text-muted">Payment note shown to guests
           <input className={input} value={f.payment_note} onChange={(e) => set('payment_note', e.target.value)} placeholder="Zelle 555-555-0100 (Christie)" /></label>
         <label className="flex items-center gap-3 min-h-12 text-sm">
-          <input type="checkbox" className="w-6 h-6 accent-[#C9A24B]" checked={f.prize_paid_only} onChange={(e) => set('prize_paid_only', e.target.checked)} />
+          <input type="checkbox" className="w-6 h-6 accent-gold" checked={f.prize_paid_only} onChange={(e) => set('prize_paid_only', e.target.checked)} />
           Only paid guests who joined before lock can win money
         </label>
         </>}

@@ -25,6 +25,7 @@ create table if not exists events (
   fund_note text not null default '',
   fun_only boolean not null default false,  -- no buy-in, pot or payouts; play for points (and an optional host prize)
   prize_note text not null default '',      -- e.g. 'A bottle of champagne' (shown in for-fun-only mode)
+  theme text not null default 'speakeasy',  -- speakeasy | midnight | emerald | rose
   lock_at timestamptz,
   tiebreaker_question_id uuid,
   reveal_at timestamptz,

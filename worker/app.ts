@@ -35,6 +35,7 @@ export interface EventRow {
   fund_note: string;
   fun_only: boolean;
   prize_note: string;
+  theme: string;
   lock_at: string | Date | null;
   tiebreaker_question_id: string | null;
   reveal_at?: string | Date | null;
@@ -137,12 +138,12 @@ async function ensureSchema(db: Db) {
     `select count(*)::int as n from information_schema.columns
       where table_schema = 'public'
         and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv'))
-          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note')))`,
+          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note', 'theme')))`,
   );
   const [{ g }] = await db.q<{ g: boolean }>(
     `select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'gifts' and column_name = 'kind') as g`,
   );
-  if (n < 8 || !g) {
+  if (n < 9 || !g) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table events add column if not exists reveal_at timestamptz`);
@@ -151,6 +152,7 @@ async function ensureSchema(db: Db) {
     await db.q(`alter table events add column if not exists fund_note text not null default ''`);
     await db.q(`alter table events add column if not exists fun_only boolean not null default false`);
     await db.q(`alter table events add column if not exists prize_note text not null default ''`);
+    await db.q(`alter table events add column if not exists theme text not null default 'speakeasy'`);
     for (const stmt of `create table if not exists gifts (
   id uuid primary key default gen_random_uuid(),
   event_id uuid not null references events(id) on delete cascade,
@@ -190,6 +192,7 @@ function publicEvent(e: EventRow) {
     fund_note: e.fund_note ?? '',
     fun_only: e.fun_only === true,
     prize_note: e.prize_note ?? '',
+    theme: e.theme || 'speakeasy',
     lock_at: e.lock_at,
     tiebreaker_question_id: e.tiebreaker_question_id,
   };
@@ -1093,6 +1096,10 @@ export function createApp(
       if (b.gifts_on !== undefined) f.gifts_on = Boolean(b.gifts_on);
       if (b.fun_only !== undefined) f.fun_only = Boolean(b.fun_only);
       if (b.prize_note !== undefined) f.prize_note = String(b.prize_note).slice(0, 120);
+      if (b.theme !== undefined) {
+        if (!['speakeasy', 'midnight', 'emerald', 'rose'].includes(b.theme)) throw new Error('invalid_theme');
+        f.theme = b.theme;
+      }
       if (b.fund_note !== undefined) f.fund_note = String(b.fund_note).slice(0, 300);
       if (b.lock_at !== undefined) {
         if (b.lock_at === null || b.lock_at === '') f.lock_at = null;

@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { api, usePoll, money, pct } from '../lib';
 import { Chip, Rank, modeLabel, prizeLabel, scoringStarted, type Board, type FeedItem } from '../ui';
 import { useNewResult } from './Live';
+import { applyTheme } from '../themes';
 
 const W = 1920, H = 1080, ROW = 64;
 
@@ -31,9 +32,9 @@ function Bulbs() {
     <svg className="absolute inset-0 pointer-events-none" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
       <defs>
         <radialGradient id="bulb">
-          <stop offset="0%" stopColor="#FFF8E1" />
-          <stop offset="55%" stopColor="#E2C27A" />
-          <stop offset="100%" stopColor="#B88E35" />
+          <stop offset="0%" style={{ stopColor: 'var(--color-ivory)' }} />
+          <stop offset="55%" style={{ stopColor: 'var(--color-gold-2)' }} />
+          <stop offset="100%" style={{ stopColor: 'var(--color-gold)' }} />
         </radialGradient>
       </defs>
       {bulbs.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={7} fill="url(#bulb)" className={i % 2 ? 'bulb-b' : 'bulb-a'} />)}
@@ -49,6 +50,7 @@ export default function Tv() {
     QRCode.toDataURL(window.location.origin + '/', { margin: 1, width: 540, errorCorrectionLevel: 'M', color: { dark: '#14110F', light: '#F5EEDC' } }).then(setQr);
   }, []);
 
+  useEffect(() => { if (b) applyTheme(b.event.theme); }, [b?.event.theme]);
   const top = b?.leaderboard.filter((r) => !r.hidden).slice(0, 10) ?? [];
   const started = b ? scoringStarted(b) : false;
   const celebrate = useNewResult(b, 8000);
@@ -100,7 +102,7 @@ export default function Tv() {
               {top.map((r, i) => (
                 <div key={r.guest_id}
                   className="absolute inset-x-0 flex items-center gap-6 px-6 rounded-lg border border-gold/20 transition-all duration-700 ease-out"
-                  style={{ top: i * ROW, height: ROW - 10, background: i === 0 ? 'linear-gradient(90deg,#5B1A22,#2A231F)' : '#1E1916' }}>
+                  style={{ top: i * ROW, height: ROW - 10, background: i === 0 ? 'linear-gradient(90deg, var(--color-oxblood), var(--color-ink-3))' : 'var(--color-ink-2)' }}>
                   <span className={`font-display font-black text-4xl w-36 shrink-0 ${i < 3 ? 'text-gold' : 'text-muted'}`}>
                     {started ? <Rank rank={r.rank} tied={r.tied} tagClass="text-sm" /> : <span className="text-muted/50">·</span>}
                   </span>
@@ -182,7 +184,7 @@ function useReveal(on: boolean) {
 function Confetti({ n = 90 }: { n?: number }) {
   const bits = useMemo(() => Array.from({ length: n }, (_, i) => ({
     left: Math.random() * 100, delay: Math.random() * 3, dur: 3 + Math.random() * 3,
-    size: 8 + Math.random() * 10, color: ['#C9A24B', '#E2C27A', '#F5EEDC', '#7A2530', '#FFF6DA'][i % 5], rot: Math.random() * 360,
+    size: 8 + Math.random() * 10, color: ['var(--color-gold)', 'var(--color-gold-2)', 'var(--color-ivory)', 'var(--color-oxblood-2)', 'var(--color-gold-2)'][i % 5], rot: Math.random() * 360,
   })), [n]);
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none">
