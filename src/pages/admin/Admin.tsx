@@ -53,7 +53,7 @@ export default function Admin() {
           <NavLink to="/admin/guests" className={tab}>Guests</NavLink>
           <NavLink to="/admin/fund" className={tab}>Fund</NavLink>
           <NavLink to="/admin/settings" className={tab}>Settings</NavLink>
-          <NavLink to="/admin/qr" className={tab}>QR card</NavLink>
+          <NavLink to="/admin/qr" className={tab}>QR signs</NavLink>
         </nav>
         {!event.lock_at && (
           <div className="no-print m-3 rounded-md bg-oxblood border border-gold p-3 text-sm">

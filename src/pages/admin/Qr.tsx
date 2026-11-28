@@ -1,44 +1,91 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { money } from '../../lib';
+import { cx, money } from '../../lib';
 import { Btn } from '../../ui';
 import { useAdmin } from './Admin';
 
-/** Printable table card: four 4x6-ish cards per US Letter page. */
+/**
+ * Printable QR signs on US Letter, at real size:
+ *  - sign:  one 8.5 x 11 sign
+ *  - 4x6:   two true 4 x 6 cards (four don't fit: 4 x 6 x 4 needs 8 x 12 in)
+ *  - quarter: four 4 x 5.25 cards (fit inside a 4 x 6 frame or stand)
+ */
+type Layout = 'sign' | '4x6' | 'quarter';
+const LAYOUTS: Record<Layout, { label: string; note: string; count: number; w: number; h: number; font: number; qr: number; cols: number }> = {
+  sign: { label: '1 big sign', note: 'One 8.5 × 11 in sign per page. Print with no trimming.', count: 1, w: 8, h: 10.5, font: 22, qr: 4.6, cols: 1 },
+  '4x6': { label: '4 × 6 cards (2 per page)', note: 'Two true 4 × 6 in cards per page. Cut on the dashed lines. Four 4 × 6 cards can’t fit on one letter page.', count: 2, w: 4, h: 6, font: 12, qr: 2.4, cols: 2 },
+  quarter: { label: '4 per page', note: 'Four 4 × 5¼ in cards per page. Cut on the dashed lines. They fit inside a 4 × 6 frame or card stand.', count: 4, w: 4, h: 5.25, font: 11, qr: 2.1, cols: 2 },
+};
+
 export default function Qr() {
   const { event } = useAdmin();
   const url = window.location.origin + '/';
+  const [layout, setLayout] = useState<Layout>('sign');
   const [svg, setSvg] = useState('');
   useEffect(() => {
-    QRCode.toString(url, { type: 'svg', margin: 0, color: { dark: '#14110F', light: '#00000000' } }).then(setSvg);
+    QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#14110F', light: '#00000000' } }).then(setSvg);
   }, [url]);
   const [first, second] = event.couple_names.split(/\s*&\s*/);
+  const L = LAYOUTS[layout];
+  const prize = event.prize_note?.trim() || 'Bragging rights';
 
   const card = (k: number) => (
-    <div key={k} className="qr-card relative bg-ivory text-ink p-6 flex flex-col items-center text-center"
-      style={{ outline: '1.5px solid var(--color-gold)', outlineOffset: -10, border: '6px solid var(--color-oxblood)', printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
-      <div className="text-[10px] tracking-[.4em] uppercase text-oxblood">The House of</div>
-      <div className="font-display font-black text-3xl leading-tight mt-1">{first} <span className="italic text-gold">&amp;</span> {second}</div>
-      <div className="font-display text-xl font-bold mt-2">Make Your Picks</div>
-      <div className="w-40 h-40 my-3" dangerouslySetInnerHTML={{ __html: svg }} />
-      <div className="text-sm">Scan, type your name, and call the night.</div>
-      <div className="text-xs mt-1 text-oxblood">Long shots pay big · Buy-in {money(event.buy_in_cents)}</div>
-      {event.payment_note && <div className="text-xs mt-0.5">{event.payment_note}</div>}
-      <div className="text-[10px] mt-2 opacity-70 break-all">{url.replace(/^https?:\/\//, '')}</div>
+    <div key={k} className="qr-cut flex items-center justify-center" style={{ width: `${L.w}in`, height: `${L.h}in` }}>
+      <div className="bg-ivory text-ink flex flex-col items-center justify-center text-center"
+        style={{ width: `calc(${L.w}in - .3in)`, height: `calc(${L.h}in - .3in)`, fontSize: `${L.font}pt`, padding: '.9em',
+          outline: '1.5px solid var(--color-gold)', outlineOffset: '-.55em', border: `${L.count === 1 ? 10 : 6}px solid var(--color-oxblood)`,
+          printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
+        <div className="uppercase text-oxblood" style={{ fontSize: '.7em', letterSpacing: '.4em' }}>The House of</div>
+        <div className="font-display font-black leading-tight" style={{ fontSize: '2.2em', marginTop: '.15em' }}>
+          {first} {second && <><span className="italic text-gold">&amp;</span> {second}</>}
+        </div>
+        <div className="font-display font-bold" style={{ fontSize: '1.5em', marginTop: '.3em' }}>Make Your Picks</div>
+        <div style={{ width: `${L.qr}in`, height: `${L.qr}in`, margin: '.6em 0' }} dangerouslySetInnerHTML={{ __html: svg }} />
+        <div>Scan, type your name, and call the night.</div>
+        <div className="text-oxblood" style={{ fontSize: '.85em', marginTop: '.25em' }}>
+          {event.fun_only ? <>Free to play · Prize: {prize}</> : <>Long shots pay big · Buy-in {money(event.buy_in_cents)}</>}
+        </div>
+        {!event.fun_only && event.payment_note && <div style={{ fontSize: '.8em', marginTop: '.15em' }}>{event.payment_note}</div>}
+        <div className="opacity-70 whitespace-nowrap" style={{ fontSize: '.75em', marginTop: '.5em' }}>{url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</div>
+      </div>
     </div>
   );
 
   return (
     <div className="space-y-4">
-      <div className="no-print flex items-center gap-3">
-        <div className="flex-1">
-          <h1 className="font-display text-2xl font-bold text-gold">QR table card</h1>
-          <p className="text-xs text-muted">Prints four cards per page. Points to {url}</p>
+      <div className="no-print space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="flex-1">
+            <h1 className="font-display text-2xl font-bold text-gold">QR signs</h1>
+            <p className="text-xs text-muted">Points to {url}</p>
+          </div>
+          <Btn onClick={() => window.print()}>Print</Btn>
         </div>
-        <Btn onClick={() => window.print()}>Print</Btn>
+        <div className="flex flex-wrap gap-2">
+          {(Object.keys(LAYOUTS) as Layout[]).map((k) => (
+            <button key={k} onClick={() => setLayout(k)}
+              className={cx('px-3 min-h-10 rounded-md border text-sm', layout === k ? 'bg-gold text-ink border-gold font-bold' : 'border-ivory/20 text-ivory')}>
+              {LAYOUTS[k].label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted">{L.note} In the print dialog choose Letter, scale 100% (not “Fit to page”), and turn on background graphics.</p>
       </div>
-      <style>{`@media print { @page { size: letter; margin: .4in; } .qr-sheet { gap: .3in !important; } .qr-card { break-inside: avoid; } }`}</style>
-      <div className="qr-sheet grid grid-cols-2 gap-4">{[0, 1, 2, 3].map(card)}</div>
+      <style>{`
+        @media print {
+          @page { size: letter portrait; margin: .25in; }
+          body * { visibility: hidden; }
+          .qr-sheet, .qr-sheet * { visibility: visible; }
+          .qr-sheet { position: absolute; left: 0; top: 0; zoom: 1 !important; }
+        }
+        @media screen { .qr-sheet { zoom: .42; } }
+        .qr-cut { outline: 1px dashed ${L.count === 1 ? 'transparent' : '#999'}; outline-offset: -.5px; }
+      `}</style>
+      <div className="overflow-x-auto">
+        <div className="qr-sheet bg-white" style={{ width: '8in', height: '10.5in', display: 'grid', gridTemplateColumns: `repeat(${L.cols}, ${L.w}in)`, alignContent: 'start', justifyContent: 'center' }}>
+          {Array.from({ length: L.count }, (_, i) => card(i))}
+        </div>
+      </div>
     </div>
   );
 }
