@@ -33,7 +33,7 @@ export function PayCard({ event, guestName }: { event: PublicEvent; guestName?: 
   return (
     <div className="space-y-3 text-sm">
       {event.zelle_qr_at && (
-        <div className="rounded-md bg-ink/40 border border-gold/30 p-3">
+        <div className="rounded-md bg-ink/40 border border-gold/30 p-3 text-center">
           <div className="font-bold text-gold">Zelle</div>
           <img src={`/api/pay/zelle-qr?v=${encodeURIComponent(String(event.zelle_qr_at))}`} alt="Zelle QR code"
             className="mx-auto my-2 w-56 h-56 object-contain rounded bg-white p-2" />
@@ -46,7 +46,7 @@ export function PayCard({ event, guestName }: { event: PublicEvent; guestName?: 
         </div>
       )}
       {event.apple_pay_phone && (
-        <div className="rounded-md bg-ink/40 border border-gold/30 p-3">
+        <div className="rounded-md bg-ink/40 border border-gold/30 p-3 text-center">
           <div className="font-bold text-gold">Apple Cash (iMessage)</div>
           <a href={smsLink(event.apple_pay_phone, msg, ios)}
             className="mt-2 flex items-center justify-center gap-2 min-h-12 rounded-md bg-ivory text-ink font-bold">
