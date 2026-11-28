@@ -31,7 +31,7 @@ export default function Live() {
 
   return (
     <main className="max-w-md mx-auto pb-28 px-4 pt-6 space-y-6">
-      <Title sub={`${b.guests} at the table · ${modeLabelFor(b.event)}`}>The Odds Board</Title>
+      <Title sub={`${b.guests} at the table · ${modeLabelFor(b.event)}`}>The Leaderboard</Title>
       <InfoBanner event={b.event} pot={b.pot_cents} fund={b.fund.total_cents} />
 
       {b.reveal && b.payout.winners.length > 0 && (

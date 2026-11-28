@@ -66,7 +66,7 @@ export default function Tv() {
         <div className="absolute inset-[34px] deco rounded-xl bg-ink-2 flex flex-col px-14 pt-6 pb-6 overflow-hidden">
           <header className="flex items-end justify-between">
             <div>
-              <div className="text-gold tracking-[.5em] uppercase text-xl">The Odds Board</div>
+              <div className="text-gold tracking-[.5em] uppercase text-xl">The Leaderboard</div>
               <h1 className="font-display font-black text-6xl leading-tight">
                 {first} <span className="italic text-gold">&amp;</span> {second}
               </h1>
