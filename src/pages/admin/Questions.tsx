@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { api, usePoll, cx, fmtTime, isoToLocalInput, localInputToIso } from '../../lib';
 import { Btn, Loading } from '../../ui';
 import { errText, useAdmin } from './Admin';
@@ -38,7 +38,7 @@ export default function Questions() {
   async function move(i: number, dir: -1 | 1) {
     const ids = qs.map((q) => q.id);
     const j = i + dir;
-    if (j < 0 || j >= ids.length) return;
+    if (j < 0 || j >= ids.length || qs[j].category !== qs[i].category) return; // move within its category only
     [ids[i], ids[j]] = [ids[j], ids[i]];
     await api('/api/admin/questions/reorder', { json: { ids } });
     refresh();
@@ -54,7 +54,16 @@ export default function Questions() {
         <Btn onClick={() => setAdding(!adding)}>{adding ? 'Close' : '+ New'}</Btn>
       </div>
       {adding && <Editor tz={event.timezone} categories={categories} onDone={() => { setAdding(false); refresh(); }} />}
-      {qs.map((q, i) => (
+      {qs.map((q, i) => (<Fragment key={q.id}>
+        {(i === 0 || qs[i - 1].category !== q.category) && (() => {
+          const inCat = qs.filter((x) => x.category === q.category);
+          const on = inCat.filter((x) => x.status !== 'draft').length;
+          return (
+            <h2 className="rule font-display text-lg font-bold tracking-widest uppercase pt-3">
+              {q.category} <span className="font-sans text-xs font-normal normal-case tracking-normal text-muted">{on} on / {inCat.length}</span>
+            </h2>
+          );
+        })()}
         <div key={q.id} className={cx('rounded-lg border transition', q.status === 'draft' ? 'bg-ink border-ivory/5 opacity-50' : 'bg-ink-2 border-ivory/10')}>
           <div className="flex items-stretch">
             <label className="flex items-center pl-3 pr-1 no-print" title={q.status === 'draft' ? 'Off: hidden from guests' : 'On: guests can see it'}>
@@ -65,14 +74,13 @@ export default function Questions() {
                 aria-label={q.status === 'draft' ? 'Turn on' : 'Turn off'} />
             </label>
             <div className="flex flex-col no-print">
-              <button aria-label="Move up" className="px-2 min-h-8 text-muted" onClick={() => move(i, -1)}>▲</button>
-              <button aria-label="Move down" className="px-2 min-h-8 text-muted" onClick={() => move(i, 1)}>▼</button>
+              <button aria-label="Move up" className="px-2 min-h-8 text-muted disabled:opacity-20" disabled={i === 0 || qs[i - 1].category !== q.category} onClick={() => move(i, -1)}>▲</button>
+              <button aria-label="Move down" className="px-2 min-h-8 text-muted disabled:opacity-20" disabled={i === qs.length - 1 || qs[i + 1].category !== q.category} onClick={() => move(i, 1)}>▼</button>
             </div>
             <button className="flex-1 text-left py-2 pr-3" onClick={() => setEditing(editing === q.id ? null : q.id)}>
               <div className="flex gap-2 items-center text-[11px] uppercase tracking-wider">
                 <span className="font-display font-black text-base text-gold normal-case tracking-normal min-w-7">#{i + 1}</span>
                 <span className={cx('px-1.5 py-0.5 rounded font-bold', statusStyle[q.status])}>{q.status === 'draft' ? 'off' : q.status}</span>
-                <span className="text-muted">{q.category}</span>
                 {q.weight !== 1 && <span className="text-gold font-bold">{q.weight}×</span>}
                 {q.odds_override != null && <span className="text-gold">fixed {q.odds_override}×</span>}
                 {q.id === data.tiebreaker_question_id && <span className="text-gold font-bold">tiebreaker</span>}
@@ -84,7 +92,7 @@ export default function Questions() {
           </div>
           {editing === q.id && <div className="border-t border-ivory/10 p-3"><Editor q={q} tz={event.timezone} categories={categories} onDone={() => { refresh(); }} onClose={() => setEditing(null)} /></div>}
         </div>
-      ))}
+      </Fragment>))}
     </div>
   );
 }

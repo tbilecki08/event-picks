@@ -478,6 +478,32 @@ describe('color themes', () => {
   });
 });
 
+describe('category ordering', () => {
+  it('new and moved questions join the end of their category, for guests and admins', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    await req('/api/admin/questions', { admin: true, json: { type: 'yes_no', category: 'Ceremony', prompt: 'NEW ceremony question?' } });
+    await req('/api/admin/questions', { admin: true, json: { type: 'yes_no', category: 'Grand Exit', prompt: 'Sparklers?' } });
+    const t = await join('Order Tester');
+    const qs = await questions(t);
+    const cats = qs.map((q: any) => q.category);
+    // categories are contiguous (no category appears in two places)
+    const runs = cats.filter((c: string, i: number) => i === 0 || cats[i - 1] !== c);
+    expect(new Set(runs).size).toBe(runs.length);
+    const lastCeremony = qs.filter((q: any) => q.category === 'Ceremony').pop();
+    expect(lastCeremony.prompt).toBe('NEW ceremony question?');
+    // move a Toasts question into Guests -> it lands at the end of Guests
+    const toast = qs.find((q: any) => q.category === 'Toasts');
+    await req(`/api/admin/questions/${toast.id}`, { method: 'PUT', admin: true, json: { category: 'Guests' } });
+    const admin = (await req('/api/admin/questions', { admin: true })).data.questions;
+    const guests = admin.filter((q: any) => q.category === 'Guests');
+    expect(guests[guests.length - 1].id).toBe(toast.id);
+    const acats = admin.map((q: any) => q.category);
+    const aruns = acats.filter((c: string, i: number) => i === 0 || acats[i - 1] !== c);
+    expect(new Set(aruns).size).toBe(aruns.length);
+  });
+});
+
 describe('scale and reset', () => {
   it('130 guests x 41 questions: board builds quickly', async () => {
     await resetDb();

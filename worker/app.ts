@@ -206,7 +206,7 @@ async function buildBoard(db: Db, e: EventRow) {
     db.q(
       `select id, category, prompt, type, sort, weight, status, locks_at, locked_at, resolved_at,
               correct_option_id, numeric_actual
-         from questions where event_id = $1 and status <> 'draft' order by sort, created_at`,
+         from questions where event_id = $1 and status <> 'draft' order by min(sort) over (partition by category), sort, created_at`,
       [e.id],
     ),
     db.q(
@@ -456,7 +456,7 @@ export function createApp(
     const [qs, opts, picks, reports] = await Promise.all([
       db.q(
         `select id, category, prompt, type, sort, weight, status, locks_at, correct_option_id, numeric_actual
-           from questions where event_id = $1 and status <> 'draft' order by sort, created_at`,
+           from questions where event_id = $1 and status <> 'draft' order by min(sort) over (partition by category), sort, created_at`,
         [e.id],
       ),
       db.q(
@@ -664,7 +664,7 @@ export function createApp(
     await materialize(db, e.id);
     const qs = await db.q(
       `select id, category, prompt, type, status, weight, locked_at, resolved_at, correct_option_id, numeric_actual
-         from questions where event_id = $1 and status in ('locked','resolved') order by sort, created_at`,
+         from questions where event_id = $1 and status in ('locked','resolved') order by min(sort) over (partition by category), sort, created_at`,
       [e.id],
     );
     const opts = await db.q(
@@ -716,7 +716,7 @@ export function createApp(
     await materialize(db, e.id);
     const qs = await db.q(
       `select q.*, (select count(*)::int from picks p where p.question_id = q.id) as pick_count
-         from questions q where q.event_id = $1 order by q.sort, q.created_at`,
+         from questions q where q.event_id = $1 order by min(q.sort) over (partition by q.category), q.sort, q.created_at`,
       [e.id],
     );
     const opts = await db.q(
@@ -781,6 +781,16 @@ export function createApp(
     return out;
   }
 
+  /** Place a question at the end of its category (or at the very end for a new category). */
+  async function sortForCategory(db: Db, eventId: string, category: string, excludeId?: string) {
+    const [{ inCat, all }] = await db.q<{ inCat: number | null; all: number | null }>(
+      `select max(sort) filter (where category = $2) as "inCat", max(sort) as "all"
+         from questions where event_id = $1 and ($3::uuid is null or id <> $3::uuid)`,
+      [eventId, category, excludeId ?? null],
+    );
+    return inCat != null ? Number(inCat) + 1 : Number(all ?? 0) + 10;
+  }
+
   async function updateQuestion(db: Db, id: string, fields: Record<string, unknown>) {
     const keys = Object.keys(fields);
     if (!keys.length) return;
@@ -798,7 +808,7 @@ export function createApp(
     if (!fields.prompt) return c.json({ error: 'prompt_required' }, 400);
     const labels = defaultOptions(b.type, b.options);
     if (!labels) return c.json({ error: 'need_2_to_12_options' }, 400);
-    const [{ s }] = await db.q(`select coalesce(max(sort), 0) + 10 as s from questions where event_id = $1`, [e.id]);
+    const s = await sortForCategory(db, e.id, String(fields.category));
     const status = b.status === 'draft' ? 'draft' : 'open';
     const [q] = await db.q(
       `insert into questions (event_id, category, prompt, type, sort, weight, odds_override, locks_at, status)
@@ -830,6 +840,9 @@ export function createApp(
     }
     if (b.status === 'draft' || b.status === 'open') {
       if (editable) fields.status = b.status;
+    }
+    if (fields.category !== undefined && fields.category !== q.category) {
+      fields.sort = await sortForCategory(db, c.var.event.id, String(fields.category), q.id);
     }
     await updateQuestion(db, q.id, fields);
 
