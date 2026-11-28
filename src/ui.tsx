@@ -91,7 +91,7 @@ export function Title({ children, sub }: { children: ReactNode; sub?: ReactNode 
 /** What everyone is playing for, in for-fun-only mode. */
 export const prizeLabel = (e: PublicEvent) => e.prize_note?.trim() || 'Bragging rights';
 
-export function InfoBanner({ event, pot, fund }: { event: PublicEvent; pot: number; fund?: number }) {
+export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent; pot: number; fund?: number; guestName?: string }) {
   if (event.fun_only) {
     return (
       <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm flex items-center gap-3">
@@ -112,7 +112,9 @@ export function InfoBanner({ event, pot, fund }: { event: PublicEvent; pot: numb
           Buy-in <b className="text-gold">{money(event.buy_in_cents)}</b>
           {event.payment_note && <> · {event.payment_note}</>}
         </div>
-        <div className="text-muted text-xs">Pay outside the app. An admin ticks you off when it lands.</div>
+        <div className="mt-1 rounded bg-ink/40 border border-gold/30 px-2 py-1.5 text-xs leading-snug">
+          ✏️ <b className="text-gold">Important:</b> put {guestName ? <>your name <b className="text-ivory whitespace-nowrap">“{guestName}”</b></> : <>your name exactly as you entered it here</>} in the Zelle memo so we can mark you as paid.
+        </div>
         {fund != null && fund > 0 && (
           <div className="text-gold text-xs mt-0.5">💍 Honeymoon fund so far: <b>{money(fund)}</b></div>
         )}

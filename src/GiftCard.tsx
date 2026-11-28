@@ -52,7 +52,7 @@ export function GiftCard({ event, onChange }: { event: PublicEvent; onChange?: (
       {pledge && !open && (
         <div className="rounded-md bg-oxblood/50 border border-gold/30 p-3 space-y-2">
           <p className="text-sm">You're giving <b className="text-gold">{money(pledge.amount_cents)}</b>.</p>
-          {note && <p className="text-sm">Send it to: <b>{note}</b>. Add “Honeymoon” in the memo.</p>}
+          {note && <p className="text-sm">Send it to: <b>{note}</b>. In the memo, write “Honeymoon” and your name so it gets matched to you.</p>}
           <p className="text-xs text-muted">Waiting for the couple's helper to confirm it arrived.</p>
           <div className="grid grid-cols-2 gap-2">
             <Btn variant="dark" disabled={busy} onClick={() => setOpen(true)}>Change amount</Btn>

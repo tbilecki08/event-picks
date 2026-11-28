@@ -58,8 +58,7 @@ export default function How() {
           <>
             <p>
               Playing for the prize costs <b className="text-gold">{money(e.buy_in_cents)}</b>
-              {e.payment_note ? <>, paid to <b>{e.payment_note}</b></> : null}. You pay that outside the app, and a helper ticks you off as paid
-              once it arrives.
+              {e.payment_note ? <>, paid to <b>{e.payment_note}</b></> : null}. You pay that outside the app. <b>Put your name exactly as you entered it in the app in the Zelle memo</b>, so a helper can find you and tick you off as paid once it arrives.
             </p>
             {e.prize_paid_only && (
               <p>To win money you need to be marked as paid and have joined before picks lock. Anyone can still play just for fun,

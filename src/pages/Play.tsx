@@ -139,7 +139,7 @@ export default function Play() {
       <div className="px-4 pt-6 space-y-6">
         <WinnerCard reveal={reveal} />
         <Title sub="Tap to pick. Change your mind any time before lock.">Make Your Picks</Title>
-        <InfoBanner event={event} pot={pot} fund={fund} />
+        <InfoBanner event={event} pot={pot} fund={fund} guestName={data.guest.name} />
         <GiftCard event={event} />
         <p className="text-xs text-muted text-center leading-relaxed">
           Fewer people on your side means more points if you're right (10–100 per question, more on 2× moments).
