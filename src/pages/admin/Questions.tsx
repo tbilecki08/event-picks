@@ -27,6 +27,7 @@ export default function Questions() {
   const [adding, setAdding] = useState(false);
   if (!data) return <Loading />;
   const qs = data.questions;
+  const categories = [...new Set(qs.map((q) => q.category).filter(Boolean))];
 
   async function toggle(q: AQ, on: boolean) {
     setData((d) => d && { ...d, questions: d.questions.map((x) => x.id === q.id ? { ...x, status: on ? 'open' : 'draft' } : x) });
@@ -52,7 +53,7 @@ export default function Questions() {
         </div>
         <Btn onClick={() => setAdding(!adding)}>{adding ? 'Close' : '+ New'}</Btn>
       </div>
-      {adding && <Editor tz={event.timezone} onDone={() => { setAdding(false); refresh(); }} />}
+      {adding && <Editor tz={event.timezone} categories={categories} onDone={() => { setAdding(false); refresh(); }} />}
       {qs.map((q, i) => (
         <div key={q.id} className={cx('rounded-lg border transition', q.status === 'draft' ? 'bg-ink border-ivory/5 opacity-50' : 'bg-ink-2 border-ivory/10')}>
           <div className="flex items-stretch">
@@ -81,15 +82,19 @@ export default function Questions() {
               {q.locks_at && q.status === 'open' && <p className="text-xs text-gold">Held open until {fmtTime(q.locks_at, event.timezone, true)}</p>}
             </button>
           </div>
-          {editing === q.id && <div className="border-t border-ivory/10 p-3"><Editor q={q} tz={event.timezone} onDone={() => { refresh(); }} onClose={() => setEditing(null)} /></div>}
+          {editing === q.id && <div className="border-t border-ivory/10 p-3"><Editor q={q} tz={event.timezone} categories={categories} onDone={() => { refresh(); }} onClose={() => setEditing(null)} /></div>}
         </div>
       ))}
     </div>
   );
 }
 
-function Editor({ q, tz, onDone, onClose }: { q?: AQ; tz: string; onDone: () => void; onClose?: () => void }) {
-  const [category, setCategory] = useState(q?.category ?? '');
+const NEW_CAT = '__new__';
+
+function Editor({ q, tz, categories, onDone, onClose }: { q?: AQ; tz: string; categories: string[]; onDone: () => void; onClose?: () => void }) {
+  const [category, setCategory] = useState(q?.category ?? categories[0] ?? 'General');
+  const [addingCat, setAddingCat] = useState(false);
+  const options = categories.includes(category) || !category ? categories : [...categories, category];
   const [prompt, setPrompt] = useState(q?.prompt ?? '');
   const [type, setType] = useState(q?.type ?? 'yes_no');
   const [opts, setOpts] = useState<{ id?: string; label: string }[]>(q?.options.map((o) => ({ id: o.id, label: o.label })) ?? [{ label: '' }, { label: '' }, { label: '' }]);
@@ -127,10 +132,23 @@ function Editor({ q, tz, onDone, onClose }: { q?: AQ; tz: string; onDone: () => 
 
   return (
     <div className="space-y-3 rounded-md bg-ink-3 p-3">
-      <div className="grid grid-cols-3 gap-2">
-        <label className="col-span-1 text-xs text-muted">Category
-          <input className={input} value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Toasts" /></label>
-        <label className="col-span-2 text-xs text-muted">Type
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-xs text-muted min-w-0">Category
+          {addingCat ? (
+            <span className="flex gap-1">
+              <input className={input} autoFocus value={category} onChange={(e) => setCategory(e.target.value)} placeholder="New category" maxLength={60} />
+              <button type="button" aria-label="Back to list" className="px-2 text-muted"
+                onClick={() => { setAddingCat(false); if (!category.trim()) setCategory(categories[0] ?? 'General'); }}>✕</button>
+            </span>
+          ) : (
+            <select className={input} value={category}
+              onChange={(e) => { if (e.target.value === NEW_CAT) { setAddingCat(true); setCategory(''); } else setCategory(e.target.value); }}>
+              {options.map((c) => <option key={c} value={c}>{c}</option>)}
+              <option value={NEW_CAT}>+ New category…</option>
+            </select>
+          )}
+        </label>
+        <label className="text-xs text-muted min-w-0">Type
           <select className={input} value={type} disabled={Boolean(q)} onChange={(e) => setType(e.target.value)}>
             {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select></label>
