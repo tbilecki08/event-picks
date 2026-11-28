@@ -599,6 +599,18 @@ describe('reset scopes', () => {
 
     expect((await reset('guests')).data.counts.guests).toBe(1);
     expect((await req('/api/me', { token: t })).status).toBe(401);
+
+    // Event ready: clears guests, keeps questions (incl. which are off) and records the time
+    const before = (await req('/api/admin/questions', { admin: true })).data.questions.map((x: any) => [x.id, x.prompt, x.status]);
+    await req(`/api/admin/questions/${before[2][0]}`, { method: 'PUT', admin: true, json: { status: 'draft' } });
+    await join('Tester One');
+    const rd = await reset('ready');
+    expect(rd.data.counts.guests).toBe(1);
+    const after = (await req('/api/admin/questions', { admin: true })).data.questions;
+    expect(after.length).toBe(before.length);
+    expect(after[2].status).toBe('draft');
+    expect(after[3].prompt).toBe(before[3][1]);
+    expect((await req('/api/admin/settings', { admin: true })).data.event.ready_at).toBeTruthy();
   });
 });
 

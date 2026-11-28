@@ -26,6 +26,7 @@ create table if not exists events (
   apple_pay_phone text not null default '',  -- Apple Cash: guests get a text to this number
   pay_message text not null default '',      -- pre-filled text; {name} and {amount} are filled in
   zelle_qr_at timestamptz,                   -- when the Zelle QR image was uploaded (null = none)
+  ready_at timestamptz,                      -- last time the admin tapped "Set event ready"
   lock_at timestamptz,
   tiebreaker_question_id uuid,
   reveal_at timestamptz,

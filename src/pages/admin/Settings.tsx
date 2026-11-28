@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, fmtTime, isoToLocalInput, localInputToIso } from '../../lib';
+import { api, fmtTime, isoToLocalInput, localInputToIso, usePoll } from '../../lib';
 import { Btn } from '../../ui';
 import { THEMES, applyTheme } from '../../themes';
 import { DEFAULT_PAY_MESSAGE, fillPayMessage } from '../../PayCard';
@@ -225,6 +225,8 @@ export default function Settings() {
         {err && <p className="text-sm text-red-300">{err}</p>}
       </section>
 
+      <EventReady onDone={(m) => { setMsg(m); reload(); }} />
+
       <section className="space-y-2">
         <h2 className="font-display text-xl font-bold text-gold">Tools</h2>
         <div className="grid grid-cols-2 gap-2">
@@ -268,5 +270,69 @@ export default function Settings() {
         </ul>
       </section>
     </div>
+  );
+}
+
+/** One button for the real night: clears every guest and all test activity, keeps the questions exactly as set up. */
+function EventReady({ onDone }: { onDone: (msg: string) => void }) {
+  const { event } = useAdmin();
+  const { data: qs } = usePoll(() => api<{ questions: { status: string; type: string; id: string }[] }>('/api/admin/questions'), 30000);
+  const { data: gs } = usePoll(() => api<{ guests: { joined_at: string }[] }>('/api/admin/guests'), 30000);
+  const [err, setErr] = useState('');
+  const tz = event.timezone;
+  const on = qs?.questions.filter((q) => q.status !== 'draft') ?? [];
+  const placeholderPay = /your-handle|set the phone or email/i.test(event.payment_note || '');
+  const lockPast = !!event.lock_at && new Date(event.lock_at).getTime() < Date.now();
+  const checks: [boolean | 'optional', string][] = [
+    [on.length > 0, `${on.length} questions turned on`],
+    [!!event.tiebreaker_question_id && on.some((q) => q.id === event.tiebreaker_question_id), 'Tiebreaker question is on'],
+    [!!event.lock_at && !lockPast, !event.lock_at ? 'No lock time set (you can tap “Lock all now” instead)'
+      : lockPast ? `Lock time ${fmtTime(event.lock_at, tz, true)} has already passed: set the real one above` : `Picks lock ${fmtTime(event.lock_at, tz, true)}`],
+    ...(event.fun_only ? [] : [
+      [!!event.payment_note && !placeholderPay, placeholderPay || !event.payment_note ? 'Zelle details still need setting (payment note)' : `Payment note: ${event.payment_note}`] as [boolean | 'optional', string],
+      [event.zelle_qr_at || event.apple_pay_phone ? true : 'optional', event.zelle_qr_at || event.apple_pay_phone
+        ? [event.zelle_qr_at && 'Zelle QR code', event.apple_pay_phone && 'Apple Cash'].filter(Boolean).join(' + ') + ' set up'
+        : 'Optional: add a Zelle QR code or Apple Cash number'] as [boolean | 'optional', string],
+    ]),
+  ];
+  const since = event.ready_at ? gs?.guests.filter((g) => new Date(g.joined_at) >= new Date(event.ready_at!)).length : null;
+  const total = gs?.guests.length ?? 0;
+
+  async function go() {
+    setErr('');
+    try {
+      const r = await api('/api/admin/reset', { json: { confirm: 'RESET', scope: 'ready' } });
+      onDone(`Event ready. ${r.counts.guests ?? 0} test guests cleared; questions kept as they were.`);
+    } catch (e) { setErr(errText(e)); }
+  }
+
+  return (
+    <section className="space-y-2">
+      <h2 className="font-display text-xl font-bold text-gold">Event ready</h2>
+      <div className="rounded-md border-2 border-gold/60 bg-ink-2 p-3 space-y-3">
+        <p className="text-sm">
+          Clears <b>every guest</b> and everything they did (sign-ins, PINs, picks, payments, gifts) so guests start fresh.
+          Your <b>questions stay exactly as they are</b>: wording, order, on/off, answers to choose from. Any test locks or results are cleared so picks are open again.
+        </p>
+        <ul className="text-sm space-y-1">
+          {checks.map(([ok, label]) => (
+            <li key={label} className="flex gap-2">
+              <span className={ok === 'optional' ? 'text-muted' : ok ? 'text-gold' : 'text-red-300'}>{ok === 'optional' ? '·' : ok ? '✓' : '!'}</span>
+              <span className={ok === 'optional' ? 'text-muted' : ok ? '' : 'text-red-200'}>{label}</span>
+            </li>
+          ))}
+        </ul>
+        {event.ready_at && (
+          <p className="text-xs text-gold">
+            Set event ready {fmtTime(event.ready_at, tz, true)}.{since != null && ` ${since} guest${since === 1 ? '' : 's'} joined since then`}
+            {since != null && total > since && ` (${total - since} from before)`}.
+          </p>
+        )}
+        <ConfirmBtn variant="gold" className="w-full" onConfirm={go} confirmText={`Tap again: remove all ${total} guests`}>
+          Set event ready
+        </ConfirmBtn>
+        {err && <p className="text-sm text-red-300">{err}</p>}
+      </div>
+    </section>
   );
 }

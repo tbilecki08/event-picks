@@ -143,12 +143,12 @@ async function ensureSchema(db: Db) {
     `select count(*)::int as n from information_schema.columns
       where table_schema = 'public'
         and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv', 'paid_claimed_at', 'paid_method', 'paid_claim_rejected_at', 'paid_note'))
-          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note', 'theme', 'apple_pay_phone', 'pay_message', 'zelle_qr_at')))`,
+          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note', 'theme', 'apple_pay_phone', 'pay_message', 'zelle_qr_at', 'ready_at')))`,
   );
   const [{ g }] = await db.q<{ g: boolean }>(
     `select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'gifts' and column_name = 'kind') as g`,
   );
-  if (n < 16 || !g) {
+  if (n < 17 || !g) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table guests add column if not exists paid_claimed_at timestamptz`);
@@ -165,6 +165,7 @@ async function ensureSchema(db: Db) {
     await db.q(`alter table events add column if not exists apple_pay_phone text not null default ''`);
     await db.q(`alter table events add column if not exists pay_message text not null default ''`);
     await db.q(`alter table events add column if not exists zelle_qr_at timestamptz`);
+    await db.q(`alter table events add column if not exists ready_at timestamptz`);
     await db.q(`create table if not exists event_images (
   event_id uuid not null references events(id) on delete cascade,
   kind text not null,
@@ -1426,6 +1427,7 @@ export function createApp(
    *  results  - re-open all questions, clear answers, frozen odds and the reveal; picks stay
    *  payments - mark everyone unpaid and clear "I've sent my buy-in" claims
    *  gifts    - delete honeymoon gifts and winner donations
+   *  ready    - "Event ready": same as all, and records when, so the admin can see it's set for the real night
    */
   admin.post('/reset', async (c) => {
     const db = c.var.db;
@@ -1433,7 +1435,8 @@ export function createApp(
     const b = await body(c);
     if (b.confirm !== 'RESET') return c.json({ error: 'type_RESET_to_confirm' }, 400);
     const scope = String(b.scope ?? 'all');
-    if (!['all', 'guests', 'picks', 'results', 'payments', 'gifts'].includes(scope)) return c.json({ error: 'invalid_scope' }, 400);
+    if (!['all', 'guests', 'picks', 'results', 'payments', 'gifts', 'ready'].includes(scope)) return c.json({ error: 'invalid_scope' }, 400);
+    const all = scope === 'all' || scope === 'ready';
     const counts: Record<string, number> = {};
     const count = async (sql: string) => (await db.q<{ n: number }>(sql, [e.id]))[0].n;
 
@@ -1451,7 +1454,7 @@ export function createApp(
       await db.q(`update events set reveal_at = null where id = $1`, [e.id]);
     };
 
-    if (scope === 'all' || scope === 'guests') {
+    if (all || scope === 'guests') {
       counts.guests = await count(`select count(*)::int as n from guests where event_id = $1`);
       await db.q(`delete from guests where event_id = $1`, [e.id]); // cascades sessions, picks, reports, their gifts
       await db.q(`delete from rate_hits`);
@@ -1460,7 +1463,7 @@ export function createApp(
       counts.picks = await count(`select count(*)::int as n from picks p join questions q on q.id = p.question_id where q.event_id = $1`);
       await db.q(`delete from picks where question_id in (select id from questions where event_id = $1)`, [e.id]);
     }
-    if (scope === 'all' || scope === 'picks' || scope === 'results') {
+    if (all || scope === 'picks' || scope === 'results') {
       counts.questions = await count(`select count(*)::int as n from questions where event_id = $1 and status in ('locked','resolved','void')`);
       await reopenQuestions();
     }
@@ -1469,11 +1472,12 @@ export function createApp(
       await db.q(`update guests set paid = false, paid_at = null, paid_claimed_at = null, paid_method = null, paid_note = null,
                          paid_claim_rejected_at = null where event_id = $1`, [e.id]);
     }
-    if (scope === 'all' || scope === 'gifts') {
+    if (all || scope === 'gifts') {
       counts.gifts = await count(`select count(*)::int as n from gifts where event_id = $1`);
       await db.q(`delete from gifts where event_id = $1`, [e.id]);
     }
-    if (scope === 'all') await db.q(`update events set reveal_at = null where id = $1`, [e.id]);
+    if (all) await db.q(`update events set reveal_at = null where id = $1`, [e.id]);
+    if (scope === 'ready') await db.q(`update events set ready_at = now() where id = $1`, [e.id]);
 
     await audit(db, e.id, `reset_${scope}`, counts);
     clearBoardCache();
