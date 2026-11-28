@@ -22,11 +22,17 @@ const input = 'w-full min-h-12 rounded-md bg-ivory text-ink px-3';
 
 export default function Questions() {
   const { event } = useAdmin();
-  const { data, refresh } = usePoll(() => api<{ questions: AQ[]; tiebreaker_question_id: string | null }>('/api/admin/questions'), 15000);
+  const { data, refresh, setData } = usePoll(() => api<{ questions: AQ[]; tiebreaker_question_id: string | null }>('/api/admin/questions'), 15000);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   if (!data) return <Loading />;
   const qs = data.questions;
+
+  async function toggle(q: AQ, on: boolean) {
+    setData((d) => d && { ...d, questions: d.questions.map((x) => x.id === q.id ? { ...x, status: on ? 'open' : 'draft' } : x) });
+    try { await api(`/api/admin/questions/${q.id}`, { method: 'PUT', json: { status: on ? 'open' : 'draft' } }); } catch {}
+    refresh();
+  }
 
   async function move(i: number, dir: -1 | 1) {
     const ids = qs.map((q) => q.id);
@@ -40,20 +46,30 @@ export default function Questions() {
   return (
     <div className="space-y-3">
       <div className="flex items-center">
-        <h1 className="flex-1 font-display text-2xl font-bold text-gold">Questions ({qs.length})</h1>
+        <div className="flex-1">
+          <h1 className="font-display text-2xl font-bold text-gold">Questions ({qs.length})</h1>
+          <p className="text-xs text-muted">{qs.filter((q) => q.status !== 'draft').length} on · {qs.filter((q) => q.status === 'draft').length} off. Tick a box to show a question to guests.</p>
+        </div>
         <Btn onClick={() => setAdding(!adding)}>{adding ? 'Close' : '+ New'}</Btn>
       </div>
       {adding && <Editor tz={event.timezone} onDone={() => { setAdding(false); refresh(); }} />}
       {qs.map((q, i) => (
-        <div key={q.id} className="rounded-lg bg-ink-2 border border-ivory/10">
+        <div key={q.id} className={cx('rounded-lg border transition', q.status === 'draft' ? 'bg-ink border-ivory/5 opacity-50' : 'bg-ink-2 border-ivory/10')}>
           <div className="flex items-stretch">
+            <label className="flex items-center pl-3 pr-1 no-print" title={q.status === 'draft' ? 'Off: hidden from guests' : 'On: guests can see it'}>
+              <input type="checkbox" className="w-6 h-6 accent-gold"
+                checked={q.status !== 'draft'}
+                disabled={q.status !== 'draft' && q.status !== 'open'}
+                onChange={(e) => toggle(q, e.target.checked)}
+                aria-label={q.status === 'draft' ? 'Turn on' : 'Turn off'} />
+            </label>
             <div className="flex flex-col no-print">
               <button aria-label="Move up" className="px-2 min-h-8 text-muted" onClick={() => move(i, -1)}>▲</button>
               <button aria-label="Move down" className="px-2 min-h-8 text-muted" onClick={() => move(i, 1)}>▼</button>
             </div>
             <button className="flex-1 text-left py-2 pr-3" onClick={() => setEditing(editing === q.id ? null : q.id)}>
               <div className="flex gap-2 items-center text-[11px] uppercase tracking-wider">
-                <span className={cx('px-1.5 py-0.5 rounded font-bold', statusStyle[q.status])}>{q.status}</span>
+                <span className={cx('px-1.5 py-0.5 rounded font-bold', statusStyle[q.status])}>{q.status === 'draft' ? 'off' : q.status}</span>
                 <span className="text-muted">{q.category}</span>
                 {q.weight !== 1 && <span className="text-gold font-bold">{q.weight}×</span>}
                 {q.odds_override != null && <span className="text-gold">fixed {q.odds_override}×</span>}
