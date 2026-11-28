@@ -114,7 +114,7 @@ export default function Tv() {
                 ) : <p className="text-2xl text-muted mt-4 italic font-display">Nothing settled yet. The night is young.</p>}
               </div>
               <div className="mt-auto flex items-center gap-6 rounded-xl bg-ink-3 p-5 border border-gold/30">
-                {qr && <img src={qr} alt="Join QR code" className="w-40 h-40 rounded shrink-0" />}
+                {qr && <img src={qr} alt="Join QR code" className="w-36 h-36 rounded shrink-0" />}
                 <div className="min-w-0">
                   <div className="font-display font-bold text-[34px] leading-tight whitespace-nowrap">Join the game</div>
                   <div className="text-muted text-lg mt-1">Scan, or go to</div>
@@ -143,17 +143,9 @@ export default function Tv() {
   );
 }
 
-/** The site address, split at a natural point instead of mid-word: "cj.betevents" / ".workers.dev". */
+/** The site address on one line, shrunk to fit rather than wrapped. */
 function HostName() {
-  const host = window.location.hostname;
-  const m = host.match(/^(.*?)(\.workers\.dev|\.pages\.dev)$/);
-  if (!m) return <div className="font-display font-bold text-gold text-3xl whitespace-nowrap">{host}</div>;
-  return (
-    <div className="leading-none mt-1">
-      <div className="font-sans font-bold text-gold text-[36px] tracking-tight whitespace-nowrap">{m[1]}</div>
-      <div className="text-muted text-xl whitespace-nowrap mt-1">{m[2]}</div>
-    </div>
-  );
+  return <div className="font-sans font-semibold text-gold text-[19px] tracking-tight whitespace-nowrap mt-1">{window.location.hostname}</div>;
 }
 
 /** 'drum' for the first 4.5s after the admin taps reveal, then 'show'. */
