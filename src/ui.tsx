@@ -113,7 +113,7 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
           {event.payment_note && <> · {event.payment_note}</>}
         </div>
         <div className="mt-1 rounded bg-ink/40 border border-gold/30 px-2 py-1.5 text-xs leading-snug">
-          ✏️ <b className="text-gold">Important:</b> put {guestName ? <>your name <b className="text-ivory whitespace-nowrap">“{guestName}”</b></> : <>your name exactly as you entered it here</>} in the Zelle memo so we can mark you as paid.
+          <b className="text-gold">Important:</b> put {guestName ? <>your name <b className="text-ivory whitespace-nowrap">“{guestName}”</b></> : <>your name exactly as you entered it here</>} in the Zelle memo so we can mark you as paid.
         </div>
         {fund != null && fund > 0 && (
           <div className="text-gold text-xs mt-0.5">💍 Honeymoon fund so far: <b>{money(fund)}</b></div>
