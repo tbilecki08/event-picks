@@ -16,7 +16,7 @@ export default function Settings() {
     buy_in: String(event.buy_in_cents / 100),
     payment_note: event.payment_note,
     payout_mode: event.payout_mode,
-    split: event.payout_split.map(String),
+    split: (Array.isArray(event.payout_split) && event.payout_split.length === 3 ? event.payout_split : [60, 30, 10]).map(String),
     prize_paid_only: event.prize_paid_only,
     gifts_on: event.gifts_on === true,
     fun_only: (event as any).fun_only === true,
@@ -55,7 +55,13 @@ export default function Settings() {
     catch (e) { setErr(errText(e)); }
   }
 
-  useEffect(() => { api('/api/admin/audit').then((d) => setLog(d.log)).catch(() => {}); }, [msg]);
+  useEffect(() => {
+    api('/api/admin/audit').then((d) => setLog(d.log.map((l: any) => {
+      let detail = l.detail;
+      try { if (typeof detail === 'string') detail = JSON.parse(detail); } catch {}
+      return { ...l, detail: detail && typeof detail === 'object' ? detail : {} };
+    }))).catch(() => {});
+  }, [msg]);
 
   return (
     <div className="space-y-6">

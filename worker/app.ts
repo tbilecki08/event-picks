@@ -96,9 +96,17 @@ async function rateLimited(db: Db, key: string, max: number, windowSec: number, 
 }
 
 async function audit(db: Db, eventId: string, action: string, detail: Record<string, unknown> = {}) {
-  await db.q(`insert into audit_log (event_id, action, detail) values ($1, $2, $3::jsonb)`, [
+  // ::text::jsonb: send JSON as plain text so the driver doesn't JSON-encode it a second time.
+  await db.q(`insert into audit_log (event_id, action, detail) values ($1, $2, $3::text::jsonb)`, [
     eventId, action, JSON.stringify(detail),
   ]);
+}
+
+/** payout_split may arrive as a JSON array, or as text from older saves; always return three numbers. */
+function splitOf(v: unknown): number[] {
+  let x: unknown = v;
+  for (let i = 0; i < 2 && typeof x === 'string'; i++) { try { x = JSON.parse(x); } catch { break; } }
+  return Array.isArray(x) && x.length === 3 ? x.map(Number) : [60, 30, 10];
 }
 
 async function loadEvent(db: Db, slug: string): Promise<EventRow | null> {
@@ -115,12 +123,14 @@ async function loadEvent(db: Db, slug: string): Promise<EventRow | null> {
     e.prize_paid_only = false;
   }
   if (e.wedding_date instanceof Date) e.wedding_date = e.wedding_date.toISOString().slice(0, 10);
-  e.payout_split = Array.isArray(e.payout_split) ? e.payout_split.map(Number) : [60, 30, 10];
+  e.payout_split = splitOf(e.payout_split);
   return e;
 }
 
 /** Bring an existing database up to date (columns added after the first setup). Runs once per isolate. */
 let schemaChecked = false;
+/** Tests only: behave like a freshly started server instance. */
+export function resetSchemaCheck() { schemaChecked = false; }
 async function ensureSchema(db: Db) {
   if (schemaChecked) return;
   const [{ n }] = await db.q<{ n: number }>(
@@ -155,6 +165,9 @@ create index if not exists gifts_event_idx on gifts(event_id);
 alter table gifts enable row level security;`.split(';').map((x) => x.trim()).filter(Boolean)) await db.q(stmt);
     await db.q(`alter table gifts add column if not exists kind text not null default 'gift'`);
   }
+  // Repair JSON values that an earlier version saved as text-inside-JSON.
+  await db.q(`update events set payout_split = (payout_split #>> '{}')::jsonb where jsonb_typeof(payout_split) = 'string'`);
+  await db.q(`update audit_log set detail = (detail #>> '{}')::jsonb where jsonb_typeof(detail) = 'string'`);
   schemaChecked = true;
 }
 
@@ -1038,6 +1051,7 @@ export function createApp(
     // Raw values (not neutralised by fun-only mode) so turning it off restores the old money settings.
     const [raw] = await c.var.db.q(`select * from events where id = $1`, [c.var.event.id]);
     raw.buy_in_cents = Number(raw.buy_in_cents);
+    raw.payout_split = splitOf(raw.payout_split);
     raw.couple_cut_pct = Number(raw.couple_cut_pct ?? 0);
     if (raw.wedding_date instanceof Date) raw.wedding_date = raw.wedding_date.toISOString().slice(0, 10);
     return c.json({ event: raw });
@@ -1101,12 +1115,15 @@ export function createApp(
     }
     const keys = Object.keys(f);
     if (keys.length) {
-      const sets = keys.map((k, i) => (k === 'payout_split' ? `${k} = $${i + 2}::jsonb` : `${k} = $${i + 2}`)).join(', ');
+      const sets = keys.map((k, i) => (k === 'payout_split' ? `${k} = $${i + 2}::text::jsonb` : `${k} = $${i + 2}`)).join(', ');
       await db.q(`update events set ${sets} where id = $1`, [e.id, ...keys.map((k) => f[k])]);
       await audit(db, e.id, 'settings_update', f);
     }
     clearBoardCache();
     const [raw] = await db.q(`select * from events where id = $1`, [e.id]);
+    raw.buy_in_cents = Number(raw.buy_in_cents);
+    raw.payout_split = splitOf(raw.payout_split);
+    if (raw.wedding_date instanceof Date) raw.wedding_date = raw.wedding_date.toISOString().slice(0, 10);
     return c.json({ event: raw });
   });
 

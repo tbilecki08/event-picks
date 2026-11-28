@@ -449,6 +449,24 @@ describe("winner's optional donation", () => {
   });
 });
 
+describe('settings saved as text-inside-JSON by older versions', () => {
+  it('are repaired and never break the settings screen', async () => {
+    await resetDb();
+    await db.q(`update events set payout_split = to_jsonb('[50,30,20]'::text)`);   // what the live driver used to store
+    await db.q(`insert into audit_log (event_id, action, detail) select id, 'settings_update', to_jsonb('{"a":1}'::text) from events`);
+    // a freshly started server instance runs the repair
+    const mod = await import('../worker/app');
+    mod.resetSchemaCheck();
+    const fresh = mod.createApp((env: any) => env.__db);
+    const login = await fresh.request('/api/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'letmein' }) }, env());
+    const cookie = login.headers.get('set-cookie')!.split(';')[0];
+    const r = await fresh.request('/api/admin/settings', { headers: { cookie } }, env());
+    expect(((await r.json()) as any).event.payout_split).toEqual([50, 30, 20]);
+    const [row] = await db.q(`select jsonb_typeof(payout_split) as t from events`);
+    expect(row.t).toBe('array');
+  });
+});
+
 describe('scale and reset', () => {
   it('130 guests x 41 questions: board builds quickly', async () => {
     await resetDb();
