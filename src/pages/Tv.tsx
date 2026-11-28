@@ -46,7 +46,7 @@ export default function Tv() {
   const [qr, setQr] = useState('');
   const scale = useScale();
   useEffect(() => {
-    QRCode.toDataURL(window.location.origin + '/', { margin: 1, width: 360, color: { dark: '#14110F', light: '#F5EEDC' } }).then(setQr);
+    QRCode.toDataURL(window.location.origin + '/', { margin: 1, width: 540, errorCorrectionLevel: 'M', color: { dark: '#14110F', light: '#F5EEDC' } }).then(setQr);
   }, []);
 
   const top = b?.leaderboard.filter((r) => !r.hidden).slice(0, 10) ?? [];
@@ -98,7 +98,7 @@ export default function Tv() {
 
             {/* side column */}
             <aside className="w-[460px] flex flex-col gap-6">
-              <div className="rounded-xl bg-oxblood/60 border border-gold/50 p-6 min-h-[300px]">
+              <div className="rounded-xl bg-oxblood/60 border border-gold/50 p-6 min-h-[250px]">
                 <div className="text-gold uppercase tracking-[.3em] text-lg">Just resolved</div>
                 {latest ? (
                   <div key={latest.id} className="pop">
@@ -113,14 +113,15 @@ export default function Tv() {
                   </div>
                 ) : <p className="text-2xl text-muted mt-4 italic font-display">Nothing settled yet. The night is young.</p>}
               </div>
-              <div className="mt-auto flex items-center gap-6 rounded-xl bg-ink-3 p-5 border border-gold/30">
-                {qr && <img src={qr} alt="Join QR code" className="w-36 h-36 rounded shrink-0" />}
-                <div className="min-w-0">
-                  <div className="font-display font-bold text-[34px] leading-tight whitespace-nowrap">Join the game</div>
-                  <div className="text-muted text-lg mt-1">Scan, or go to</div>
-                  <HostName />
-                  {b?.payout.provisional && <div className="text-gold text-lg mt-2">Tied at the top. The tiebreaker decides it.</div>}
-                </div>
+              <div className="mt-auto flex flex-col items-center rounded-xl bg-ink-3 px-5 pt-5 pb-4 border border-gold/30 text-center">
+                {qr && (
+                  <div className="bg-ivory rounded-lg p-3">
+                    <img src={qr} alt="Join QR code" className="w-[270px] h-[270px] block" />
+                  </div>
+                )}
+                <div className="font-display font-bold text-[34px] leading-tight mt-3">Scan to join the game</div>
+                <HostName />
+                {b?.payout.provisional && <div className="text-gold text-lg mt-1">Tied at the top. The tiebreaker decides it.</div>}
               </div>
             </aside>
           </div>
@@ -145,7 +146,7 @@ export default function Tv() {
 
 /** The site address on one line, shrunk to fit rather than wrapped. */
 function HostName() {
-  return <div className="font-sans font-semibold text-gold text-[19px] tracking-tight whitespace-nowrap mt-1">{window.location.hostname}</div>;
+  return <div className="font-sans font-semibold text-gold text-[22px] tracking-tight whitespace-nowrap">{window.location.hostname}</div>;
 }
 
 /** 'drum' for the first 4.5s after the admin taps reveal, then 'show'. */
