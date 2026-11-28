@@ -8,6 +8,22 @@ import { ConfirmBtn } from './Queue';
 
 const input = 'w-full min-h-12 rounded-md bg-ivory text-ink px-3';
 
+type ResetScope = 'all' | 'guests' | 'picks' | 'results' | 'payments' | 'gifts';
+const RESETS: Record<ResetScope, { label: string; what: string }> = {
+  all: { label: 'Reset all', what: 'Removes every guest with their picks, payments and gifts, and re-opens all questions. Use the day before the wedding to clear test data.' },
+  guests: { label: 'Reset guests', what: 'Removes every guest, along with their picks, PINs, payments and gifts.' },
+  picks: { label: 'Reset picks', what: 'Deletes every pick and re-opens all questions. Guests, PINs and payments stay.' },
+  results: { label: 'Reset questions', what: 'Re-opens every question and clears answers, frozen odds and the winner reveal. Picks stay; questions you turned off stay off.' },
+  payments: { label: 'Reset payments', what: 'Marks everyone unpaid and clears “I’ve sent my buy-in” claims. Picks stay.' },
+  gifts: { label: 'Reset gifts', what: 'Deletes all honeymoon gifts and winner donations.' },
+};
+const resetSummary = (c: Record<string, number> = {}) => {
+  const parts = [c.guests != null && `${c.guests} guests removed`, c.picks != null && `${c.picks} picks deleted`,
+    c.questions != null && `${c.questions} questions re-opened`, c.payments != null && `${c.payments} payments cleared`,
+    c.gifts != null && `${c.gifts} gifts deleted`].filter(Boolean);
+  return parts.length ? ' ' + parts.join(', ') + '.' : '';
+};
+
 /** Upload the Zelle QR code image (from the bank app's "Receive with QR code" screen). Shrunk on the phone before upload. */
 function ZelleQrUpload({ has, version, onChange }: { has: boolean; version: string; onChange: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -74,6 +90,7 @@ export default function Settings() {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [resetText, setResetText] = useState('');
+  const [resetScope, setResetScope] = useState<ResetScope | null>(null);
   const [log, setLog] = useState<any[] | null>(null);
   const set = (k: keyof typeof f, v: unknown) => setF({ ...f, [k]: v });
 
@@ -99,10 +116,15 @@ export default function Settings() {
   }
 
   async function reset() {
+    if (!resetScope) return;
     setMsg(''); setErr('');
-    try { const r = await api('/api/admin/reset', { json: { confirm: resetText } }); setMsg(`Reset done: removed ${r.guests_removed} guests. Questions kept.`); setResetText(''); }
-    catch (e) { setErr(errText(e)); }
+    try {
+      const r = await api('/api/admin/reset', { json: { confirm: resetText, scope: resetScope } });
+      setMsg(`${RESETS[resetScope].label} done.${resetSummary(r.counts)}`);
+      setResetText(''); setResetScope(null);
+    } catch (e) { setErr(errText(e)); }
   }
+
 
   useEffect(() => {
     api('/api/admin/audit').then((d) => setLog(d.log.map((l: any) => {
@@ -212,9 +234,24 @@ export default function Settings() {
           <Btn variant="dark" onClick={async () => { await api('/api/admin/logout', { json: {} }); location.reload(); }}>Sign out</Btn>
         </div>
         <div className="rounded-md border border-oxblood-2 bg-oxblood/30 p-3 space-y-2">
-          <p className="text-sm"><b>Reset event data</b>: deletes every guest, pick and report, re-opens all questions. Use it to clear test data before the wedding.</p>
-          <input className={input} value={resetText} onChange={(e) => setResetText(e.target.value)} placeholder="Type RESET" />
-          <ConfirmBtn variant="red" className="w-full" disabled={resetText !== 'RESET'} onConfirm={reset} confirmText="Really wipe all guests?">Reset event data</ConfirmBtn>
+          <p className="text-sm"><b>Reset</b>: pick what to clear. Questions and settings are never deleted.</p>
+          <div className="space-y-1.5">
+            {(Object.keys(RESETS) as ResetScope[]).map((k) => (
+              <button key={k} type="button" onClick={() => { setResetScope(resetScope === k ? null : k); setResetText(''); }}
+                className={`w-full text-left rounded-md border-2 px-3 py-2 ${resetScope === k ? 'border-red-400 bg-oxblood/60' : 'border-ivory/15'}`}>
+                <div className="font-bold text-sm uppercase tracking-wide">{RESETS[k].label}</div>
+                <div className="text-xs text-muted">{RESETS[k].what}</div>
+              </button>
+            ))}
+          </div>
+          {resetScope && (
+            <div className="space-y-2 pt-1">
+              <input className={input} value={resetText} onChange={(e) => setResetText(e.target.value)} placeholder="Type RESET to confirm" />
+              <ConfirmBtn variant="red" className="w-full" disabled={resetText !== 'RESET'} onConfirm={reset} confirmText="Tap again: this can't be undone">
+                {RESETS[resetScope].label}
+              </ConfirmBtn>
+            </div>
+          )}
         </div>
       </section>
 

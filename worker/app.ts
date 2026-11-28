@@ -1418,30 +1418,66 @@ export function createApp(
     return c.body(csv, 200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="picks.csv"' });
   });
 
+  /**
+   * Reset tools. scope:
+   *  all      - guests, picks, results, payments, gifts and the winner reveal (questions + settings kept)
+   *  guests   - remove every guest (their picks, PINs, payments and gifts go with them)
+   *  picks    - delete every pick and re-open all questions; guests and payments stay
+   *  results  - re-open all questions, clear answers, frozen odds and the reveal; picks stay
+   *  payments - mark everyone unpaid and clear "I've sent my buy-in" claims
+   *  gifts    - delete honeymoon gifts and winner donations
+   */
   admin.post('/reset', async (c) => {
     const db = c.var.db;
     const e = c.var.event;
     const b = await body(c);
     if (b.confirm !== 'RESET') return c.json({ error: 'type_RESET_to_confirm' }, 400);
-    const [{ n }] = await db.q(`select count(*)::int as n from guests where event_id = $1`, [e.id]);
-    await db.q(`delete from guests where event_id = $1`, [e.id]); // cascades sessions, picks, reports
-    await db.q(
-      `update questions set status = case when status = 'draft' then 'draft' else 'open' end,
-              locked_at = null, resolved_at = null, correct_option_id = null, numeric_actual = null
-        where event_id = $1`,
-      [e.id],
-    );
-    await db.q(
-      `update options set locked_count = null, locked_points = null
-        where question_id in (select id from questions where event_id = $1)`,
-      [e.id],
-    );
-    await db.q(`delete from rate_hits`);
-    await db.q(`update events set reveal_at = null where id = $1`, [e.id]);
-    await db.q(`delete from gifts where event_id = $1`, [e.id]);
-    await audit(db, e.id, 'reset_event_data', { guests_removed: n });
+    const scope = String(b.scope ?? 'all');
+    if (!['all', 'guests', 'picks', 'results', 'payments', 'gifts'].includes(scope)) return c.json({ error: 'invalid_scope' }, 400);
+    const counts: Record<string, number> = {};
+    const count = async (sql: string) => (await db.q<{ n: number }>(sql, [e.id]))[0].n;
+
+    const reopenQuestions = async () => {
+      await db.q(
+        `update questions set status = case when status = 'draft' then 'draft' else 'open' end,
+                locked_at = null, resolved_at = null, correct_option_id = null, numeric_actual = null
+          where event_id = $1`,
+        [e.id],
+      );
+      await db.q(`update options set locked_count = null, locked_points = null
+                   where question_id in (select id from questions where event_id = $1)`, [e.id]);
+      await db.q(`delete from reports where question_id in (select id from questions where event_id = $1)`, [e.id]);
+      await db.q(`delete from gifts where event_id = $1 and kind = 'winnings'`, [e.id]); // winners may change
+      await db.q(`update events set reveal_at = null where id = $1`, [e.id]);
+    };
+
+    if (scope === 'all' || scope === 'guests') {
+      counts.guests = await count(`select count(*)::int as n from guests where event_id = $1`);
+      await db.q(`delete from guests where event_id = $1`, [e.id]); // cascades sessions, picks, reports, their gifts
+      await db.q(`delete from rate_hits`);
+    }
+    if (scope === 'picks') {
+      counts.picks = await count(`select count(*)::int as n from picks p join questions q on q.id = p.question_id where q.event_id = $1`);
+      await db.q(`delete from picks where question_id in (select id from questions where event_id = $1)`, [e.id]);
+    }
+    if (scope === 'all' || scope === 'picks' || scope === 'results') {
+      counts.questions = await count(`select count(*)::int as n from questions where event_id = $1 and status in ('locked','resolved','void')`);
+      await reopenQuestions();
+    }
+    if (scope === 'payments') {
+      counts.payments = await count(`select count(*)::int as n from guests where event_id = $1 and (paid or paid_claimed_at is not null)`);
+      await db.q(`update guests set paid = false, paid_at = null, paid_claimed_at = null, paid_method = null, paid_note = null,
+                         paid_claim_rejected_at = null where event_id = $1`, [e.id]);
+    }
+    if (scope === 'all' || scope === 'gifts') {
+      counts.gifts = await count(`select count(*)::int as n from gifts where event_id = $1`);
+      await db.q(`delete from gifts where event_id = $1`, [e.id]);
+    }
+    if (scope === 'all') await db.q(`update events set reveal_at = null where id = $1`, [e.id]);
+
+    await audit(db, e.id, `reset_${scope}`, counts);
     clearBoardCache();
-    return c.json({ ok: true, guests_removed: n });
+    return c.json({ ok: true, scope, counts, guests_removed: counts.guests ?? 0 });
   });
 
   app.route('/api/admin', admin);

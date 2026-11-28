@@ -568,6 +568,40 @@ describe('paid claims', () => {
   });
 });
 
+describe('reset scopes', () => {
+  it('each reset clears only its part', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    const t = await join('Resetty R');
+    const [q] = await questions(t);
+    await req(`/api/picks/${q.id}`, { method: 'PUT', token: t, json: { option_id: q.options[0].id } });
+    const gid = (await req('/api/admin/guests', { admin: true })).data.guests[0].id;
+    await req(`/api/admin/guests/${gid}`, { method: 'PUT', admin: true, json: { paid: true } });
+    await req(`/api/admin/questions/${q.id}/lock`, { admin: true, json: {} });
+    await req(`/api/admin/questions/${q.id}/resolve`, { admin: true, json: { option_id: q.options[0].id } });
+    const reset = (scope: string) => req('/api/admin/reset', { admin: true, json: { confirm: 'RESET', scope } });
+    expect((await req('/api/admin/reset', { admin: true, json: { confirm: 'RESET', scope: 'nope' } })).status).toBe(400);
+
+    expect((await reset('payments')).data.counts.payments).toBe(1);
+    expect((await req('/api/me', { token: t })).data.guest.paid).toBe(false);
+    expect((await questions(t))[0].my_pick).toBeTruthy();
+
+    const r = await reset('results');
+    expect(r.data.counts.questions).toBe(1);
+    let q1 = (await questions(t))[0];
+    expect(q1.status).toBe('open');
+    expect(q1.my_pick).toBeTruthy(); // picks stay
+
+    expect((await reset('picks')).data.counts.picks).toBe(1);
+    q1 = (await questions(t))[0];
+    expect(q1.my_pick).toBeFalsy();
+    expect((await req('/api/me', { token: t })).status).toBe(200); // guest stays
+
+    expect((await reset('guests')).data.counts.guests).toBe(1);
+    expect((await req('/api/me', { token: t })).status).toBe(401);
+  });
+});
+
 describe('category ordering', () => {
   it('new and moved questions join the end of their category, for guests and admins', async () => {
     await resetDb();
@@ -628,6 +662,6 @@ describe('scale and reset', () => {
     expect(qs).toHaveLength(46);
     expect(qs.every((q: any) => q.status === 'open')).toBe(true);
     const log = (await req('/api/admin/audit', { admin: true })).data.log;
-    expect(log[0].action).toBe('reset_event_data');
+    expect(log[0].action).toBe('reset_all');
   });
 });
