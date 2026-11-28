@@ -180,9 +180,11 @@ export function Loading({ label = 'Shuffling the deck…' }: { label?: string })
 
 export function NotJoined() {
   return (
-    <div className="p-8 text-center space-y-4">
+    <div className="min-h-dvh grid place-items-center p-8 text-center">
+      <div className="space-y-4">
       <p className="font-display text-xl">You haven't taken a seat at the table yet.</p>
       <Link to="/" className="inline-block"><Btn>Join the game</Btn></Link>
+      </div>
     </div>
   );
 }

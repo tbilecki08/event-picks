@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, ApiError, usePoll, fmtTime, pct, cx } from '../lib';
-import { Btn, Chip, GuestNav, InfoBanner, Loading, NotJoined, Title, type PublicEvent } from '../ui';
+import { api, ApiError, usePoll, fmtTime, pct, cx, clearToken } from '../lib';
+import { Btn, Chip, GuestNav, InfoBanner, Loading, Title, type PublicEvent } from '../ui';
+import { Navigate } from 'react-router-dom';
 import { GiftCard } from '../GiftCard';
 import { WinnerCard } from '../WinnerCard';
 
@@ -111,7 +112,8 @@ export default function Play() {
     return out;
   }, [data]);
 
-  if (unauth) return <NotJoined />;
+  // Not signed in (or the event was reset): go straight to the sign-in page.
+  if (unauth) { clearToken(); return <Navigate to="/" replace />; }
   if (!data || !event) return <Loading />;
 
   const live = data.questions.filter((q) => q.status !== 'void');

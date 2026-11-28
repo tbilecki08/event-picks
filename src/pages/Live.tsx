@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, ApiError, usePoll, money, pct, cx, getToken } from '../lib';
+import { api, ApiError, usePoll, money, pct, cx, getToken, clearToken } from '../lib';
 import { Btn, Chip, GuestNav, InfoBanner, Loading, Rank, Title, modeLabelFor, scoringStarted, type Board, type FeedItem, type LeaderRow } from '../ui';
 import type { Question } from './Play';
 import { GiftCard } from '../GiftCard';
@@ -12,7 +12,7 @@ export default function Live() {
   const mine = usePoll(async () => {
     if (!joined) return null;
     try { return await api<{ guest: { id: string; name: string }; questions: Question[] }>('/api/questions'); }
-    catch (e) { if (e instanceof ApiError && e.status === 401) setJoined(false); throw e; }
+    catch (e) { if (e instanceof ApiError && e.status === 401) { clearToken(); setJoined(false); } throw e; }
   }, 15000, [joined]);
 
   const b = board.data;

@@ -92,6 +92,10 @@ body::before {
 }
 
 button { touch-action: manipulation; }
+
+/* Keep content clear of the phone's status bar / notch (the page is allowed to draw under it). */
+body { padding-top: env(safe-area-inset-top, 0px); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+.sticky.top-0 { top: env(safe-area-inset-top, 0px); }
 input, select, textarea { font-size: 16px; } /* no iOS zoom */
 
 @media print {
