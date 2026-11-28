@@ -44,7 +44,6 @@ export function WinnerCard({ reveal }: { reveal: boolean }) {
   }
   if (dismissed && !gift) return null;
 
-  const options = [1000, 2500, 5000, 10000].filter((c) => c < won);
   return (
     <div className="rounded-lg border-2 border-gold bg-oxblood/50 p-5 space-y-3 pop">
       <p className="font-display text-2xl font-bold text-gold text-center">🏆 Congratulations!</p>
@@ -60,13 +59,9 @@ export function WinnerCard({ reveal }: { reveal: boolean }) {
       ) : (
         <div className="space-y-2">
           <p className="text-sm text-center text-ivory/85">If you'd like, you can give part of your winnings to the couple's honeymoon fund. It's completely optional and private.</p>
-          {options.length > 0 && (
-            <div className={`grid gap-2 grid-cols-${Math.min(4, options.length)}`} style={{ gridTemplateColumns: `repeat(${Math.min(4, options.length)}, minmax(0, 1fr))` }}>
-              {options.map((c) => <Btn key={c} variant="dark" disabled={busy} onClick={() => give(c)}>{money(c)}</Btn>)}
-            </div>
-          )}
           <div className="flex gap-2">
-            <input inputMode="decimal" value={other} onChange={(e) => setOther(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="Other amount ($)"
+            <label className="sr-only" htmlFor="win-gift">Amount to give</label>
+            <input id="win-gift" inputMode="decimal" value={other} onChange={(e) => setOther(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="Amount ($)"
               className="flex-1 min-w-0 min-h-12 rounded-md bg-ivory text-ink px-3" />
             <Btn disabled={busy || !Number(other)} onClick={() => give(Math.round(Number(other) * 100))}>Give</Btn>
           </div>
