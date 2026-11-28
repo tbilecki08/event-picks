@@ -25,6 +25,11 @@ export default function Qr() {
   const { event } = useAdmin();
   const url = window.location.origin + '/';
   const [layout, setLayout] = useState<Layout>('8x10');
+  const [bw, setBw] = useState(false);
+  // Black & white: white card, black text, thinner border (saves toner)
+  const C = bw
+    ? { bg: '#fff', ink: '#000', accent: '#000', amp: '#000', frame: '#000', line: '#000' }
+    : { bg: 'var(--color-ivory)', ink: 'var(--color-ink)', accent: 'var(--color-oxblood)', amp: 'var(--color-gold)', frame: 'var(--color-oxblood)', line: 'var(--color-gold)' };
   const [svg, setSvg] = useState('');
   useEffect(() => {
     QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#14110F', light: '#00000000' } }).then(setSvg);
@@ -37,18 +42,19 @@ export default function Qr() {
     <div key={k} className="qr-cut absolute" style={{ left: `${spot.x}in`, top: `${spot.y}in`, width: `${spot.rot ? L.h : L.w}in`, height: `${spot.rot ? L.w : L.h}in` }}>
     <div className="absolute flex items-center justify-center" style={{ width: `${L.w}in`, height: `${L.h}in`,
       left: 0, top: 0, transformOrigin: 'top left', transform: spot.rot ? `translateY(${L.w}in) rotate(-90deg)` : undefined }}>
-      <div className="bg-ivory text-ink flex flex-col items-center justify-center text-center"
+      <div className="flex flex-col items-center justify-center text-center"
         style={{ width: `calc(${L.w}in - .3in)`, height: `calc(${L.h}in - .3in)`, fontSize: `${L.font}pt`, padding: '.9em',
-          outline: '1.5px solid var(--color-gold)', outlineOffset: '-.55em', border: `${L.w >= 8 ? 10 : 6}px solid var(--color-oxblood)`,
+          background: C.bg, color: C.ink,
+          outline: `${bw ? 1 : 1.5}px solid ${C.line}`, outlineOffset: '-.55em', border: `${bw ? (L.w >= 8 ? 4 : 3) : (L.w >= 8 ? 10 : 6)}px solid ${C.frame}`,
           printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
-        <div className="uppercase text-oxblood" style={{ fontSize: '.7em', letterSpacing: '.4em' }}>The House of</div>
+        <div className="uppercase" style={{ color: C.accent, fontSize: '.7em', letterSpacing: '.4em' }}>The House of</div>
         <div className="font-display font-black leading-tight" style={{ fontSize: '2.2em', marginTop: '.15em' }}>
-          {first} {second && <><span className="italic text-gold">&amp;</span> {second}</>}
+          {first} {second && <><span className="italic" style={{ color: C.amp }}>&amp;</span> {second}</>}
         </div>
         <div className="font-display font-bold" style={{ fontSize: '1.5em', marginTop: '.3em' }}>Make Your Picks</div>
         <div style={{ width: `${L.qr}in`, height: `${L.qr}in`, margin: '.6em 0' }} dangerouslySetInnerHTML={{ __html: svg }} />
         <div>Scan, type your name, and call the night.</div>
-        <div className="text-oxblood" style={{ fontSize: '.85em', marginTop: '.25em' }}>
+        <div style={{ color: C.accent, fontSize: '.85em', marginTop: '.25em' }}>
           {event.fun_only ? <>Free to play · Prize: {prize}</> : <>Long shots pay big · Buy-in {money(event.buy_in_cents)}</>}
         </div>
         {!event.fun_only && event.payment_note && <div style={{ fontSize: '.8em', marginTop: '.15em' }}>{event.payment_note}</div>}
@@ -76,7 +82,15 @@ export default function Qr() {
             </button>
           ))}
         </div>
-        <p className="text-xs text-muted">{L.note} In the print dialog choose Letter{L.landscape ? ' (landscape)' : ''}, scale 100% (not “Fit to page”), and turn on background graphics.</p>
+        <div className="flex flex-wrap gap-2">
+          {([[false, 'Color'], [true, 'Black & white']] as const).map(([v, label]) => (
+            <button key={label} onClick={() => setBw(v)}
+              className={cx('px-3 min-h-10 rounded-md border text-sm', bw === v ? 'bg-gold text-ink border-gold font-bold' : 'border-ivory/20 text-ivory')}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted">{L.note} In the print dialog choose Letter{L.landscape ? ' (landscape)' : ''}, scale 100% (not “Fit to page”), and {bw ? 'set Color to Black & white if your printer asks' : 'turn on background graphics'}.</p>
       </div>
       <style>{`
         @media print {
