@@ -30,7 +30,7 @@ Guests scan a QR code, type their name and make picks on 41 wedding props. Picks
    - `ADMIN_PASSCODE`: the passcode the couple and bridal party will share
    - `SESSION_SECRET`: any long random string (mash the keyboard, 40+ characters)
 4. Redeploy so the secrets take effect: **Deployments → … → Retry deployment**, or push any commit.
-5. Your link is shown on the Worker's page: `https://cj.betevents.workers.dev`.
+5. Your link is shown on the Worker's page: `https://cj.eventpicks.workers.dev`.
 
 Every push to `main` redeploys automatically.
 
