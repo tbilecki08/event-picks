@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError, usePoll, money, pct, cx, getToken } from '../lib';
-import { Btn, Chip, GuestNav, InfoBanner, Loading, Title, modeLabelFor, type Board, type FeedItem, type LeaderRow } from '../ui';
+import { Btn, Chip, GuestNav, InfoBanner, Loading, Rank, Title, modeLabelFor, scoringStarted, type Board, type FeedItem, type LeaderRow } from '../ui';
 import type { Question } from './Play';
 import { GiftCard } from '../GiftCard';
 import { WinnerCard } from '../WinnerCard';
@@ -56,7 +56,7 @@ export default function Live() {
         </div>
       )}
       {myRow && (
-        <div className="sticky top-2 z-10"><Row r={{ ...myRow, name: me!.name }} me payout={winners.get(myRow.guest_id)} /></div>
+        <div className="sticky top-2 z-10"><Row r={{ ...myRow, name: me!.name }} me payout={winners.get(myRow.guest_id)} started={scoringStarted(b)} /></div>
       )}
       {!me && (
         <div className="text-center text-sm text-muted">
@@ -74,10 +74,11 @@ export default function Live() {
         )}
         <ol className="space-y-1.5">
           {b.leaderboard.map((r) => (
-            <li key={r.guest_id}><Row r={r.guest_id === me?.id ? { ...r, name: me!.name } : r} me={r.guest_id === me?.id} payout={winners.get(r.guest_id)} /></li>
+            <li key={r.guest_id}><Row r={r.guest_id === me?.id ? { ...r, name: me!.name } : r} me={r.guest_id === me?.id} payout={winners.get(r.guest_id)} started={scoringStarted(b)} /></li>
           ))}
         </ol>
         {b.leaderboard.length === 0 && <p className="text-center text-muted text-sm">No one's placed a bet yet.</p>}
+        {b.leaderboard.length > 0 && !scoringStarted(b) && <p className="text-center text-muted text-xs italic">Rankings start after the first result is in.</p>}
       </section>
 
       {awaiting.length > 0 && (
@@ -128,11 +129,13 @@ export default function Live() {
   );
 }
 
-function Row({ r, me, payout }: { r: LeaderRow; me?: boolean; payout?: number }) {
+function Row({ r, me, payout, started = true }: { r: LeaderRow; me?: boolean; payout?: number; started?: boolean }) {
   return (
     <div className={cx('flex items-center gap-3 rounded-md px-3 min-h-14 border',
       me ? 'bg-oxblood border-gold shadow-lg shadow-black/50' : 'bg-ink-2 border-ivory/10')}>
-      <span className={cx('w-12 font-display font-bold text-lg', r.rank <= 3 ? 'text-gold' : 'text-muted')}>{r.rank_label}</span>
+      <span className={cx('w-[4.25rem] shrink-0 font-display font-bold text-lg', r.rank <= 3 ? 'text-gold' : 'text-muted')}>
+        {started ? <Rank rank={r.rank} tied={r.tied} /> : <span className="text-muted/50">·</span>}
+      </span>
       <span className="flex-1 font-semibold truncate">
         {r.name}{me && <span className="text-gold text-xs font-normal"> (you)</span>}
         {!r.eligible && <span className="text-muted text-[10px] font-normal" title="Not eligible for the pot"> · just for fun</span>}

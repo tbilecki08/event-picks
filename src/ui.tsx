@@ -150,6 +150,19 @@ export function NotJoined() {
   );
 }
 
+/** Ranks mean nothing until at least one question has been settled. */
+export const scoringStarted = (b: Board) => b.feed.some((f) => f.status === 'resolved' && f.type !== 'numeric');
+
+/** Rank number with a small TIED tag underneath when shared. */
+export function Rank({ rank, tied, className, tagClass = 'text-[9px]' }: { rank: number; tied: boolean; className?: string; tagClass?: string }) {
+  return (
+    <span className={cx('inline-flex items-center gap-1.5 leading-none whitespace-nowrap', className)}>
+      <span>{rank}</span>
+      {tied && <span className={cx('font-sans font-bold tracking-wider uppercase px-1 py-0.5 rounded bg-gold/20 text-gold', tagClass)}>Tied</span>}
+    </span>
+  );
+}
+
 export const modeLabelFor = (e: PublicEvent) => (e.fun_only ? `Playing for ${prizeLabel(e).toLowerCase() === 'bragging rights' ? 'bragging rights' : prizeLabel(e)}` : modeLabel(e.payout_mode));
 export const modeLabel = (m: string) =>
   m === 'split_ties' ? 'Ties for first split the pot' : m === 'top3' ? 'Top 3 get paid' : 'Winner takes all';

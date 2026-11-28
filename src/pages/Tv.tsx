@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { api, usePoll, money, pct } from '../lib';
-import { Chip, modeLabel, prizeLabel, type Board, type FeedItem } from '../ui';
+import { Chip, Rank, modeLabel, prizeLabel, scoringStarted, type Board, type FeedItem } from '../ui';
 import { useNewResult } from './Live';
 
 const W = 1920, H = 1080, ROW = 64;
@@ -50,6 +50,7 @@ export default function Tv() {
   }, []);
 
   const top = b?.leaderboard.filter((r) => !r.hidden).slice(0, 10) ?? [];
+  const started = b ? scoringStarted(b) : false;
   const celebrate = useNewResult(b, 8000);
   const reveal = useReveal(Boolean(b?.reveal));
   const [first, second] = (b?.event.couple_names ?? 'Christie & Jonathan').split(/\s*&\s*/);
@@ -93,11 +94,16 @@ export default function Tv() {
             {/* leaderboard */}
             <div className="flex-1 relative" style={{ height: ROW * 10 }}>
               {top.length === 0 && <p className="font-display italic text-4xl text-muted text-center mt-40">Scan the code to place your bets.</p>}
+              {top.length > 0 && !started && (
+                <p className="absolute left-0 right-0 text-center text-2xl text-muted italic font-display" style={{ top: top.length * ROW + 6 }}>Rankings start after the first result is in.</p>
+              )}
               {top.map((r, i) => (
                 <div key={r.guest_id}
                   className="absolute inset-x-0 flex items-center gap-6 px-6 rounded-lg border border-gold/20 transition-all duration-700 ease-out"
                   style={{ top: i * ROW, height: ROW - 10, background: i === 0 ? 'linear-gradient(90deg,#5B1A22,#2A231F)' : '#1E1916' }}>
-                  <span className={`font-display font-black text-4xl w-28 ${i < 3 ? 'text-gold' : 'text-muted'}`}>{r.rank_label}</span>
+                  <span className={`font-display font-black text-4xl w-36 shrink-0 ${i < 3 ? 'text-gold' : 'text-muted'}`}>
+                    {started ? <Rank rank={r.rank} tied={r.tied} tagClass="text-sm" /> : <span className="text-muted/50">·</span>}
+                  </span>
                   <span className="flex-1 text-4xl font-semibold truncate">{r.name}</span>
                   {winners.get(r.guest_id) ? <span className="text-gold text-3xl font-bold">{money(winners.get(r.guest_id)!)}</span> : null}
                   <span className="text-muted text-2xl w-24 text-right">{r.correct}✓</span>
