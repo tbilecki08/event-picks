@@ -276,7 +276,7 @@ language sql stable as $$
    group by g.id, g.name, g.paid, g.joined_at, tb.numeric_value, tb.updated_at
 $$;
 
--- Seed Christie & Jonathan's event and the 41-question starter bank.
+-- Seed Christie & Jonathan's event and the 46-question starter bank.
 -- Placeholders (buy-in, payment note, lock time) are edited in /admin/settings.
 do $$
 declare
@@ -307,6 +307,7 @@ begin
       ('Ceremony','Will the first kiss last longer than 5 seconds?','yes_no',null),
       ('Ceremony','Will anyone stumble or flub a line?','yes_no',null),
       ('Ceremony','Will the officiant get a big laugh from the crowd?','yes_no',null),
+      ('Ceremony','Will the father-of-the-bride cry?','yes_no',null),
       ('Toasts','Will any single toast run longer than 5 minutes?','yes_no',null),
       ('Toasts','Will a toast mention a bachelor or bachelorette party?','yes_no',null),
       ('Toasts','Will the maid of honor cry during her toast?','yes_no',null),
@@ -315,6 +316,7 @@ begin
       ('Toasts','Will a parent cry during their toast?','yes_no',null),
       ('Toasts','Will a joke land in total silence?','yes_no',null),
       ('Toasts','Will anyone sing during a toast?','yes_no',null),
+      ('Toasts','How many speeches total?','multiple_choice','1–2|3–4|5+'),
       ('Reception','Will the first dance run longer than 3 minutes?','over_under',null),
       ('Reception','Will the first dance be choreographed?','yes_no',null),
       ('Reception','Who hits the floor first after the first dance?','multiple_choice','Bridal party|Parents|Grandparents|Whole crowd'),
@@ -325,6 +327,9 @@ begin
       ('Reception','Will the last song of the night be a slow song?','yes_no',null),
       ('Reception','Will the couple make a grand exit?','yes_no',null),
       ('Reception','Will the DJ or band play a swing or big-band song?','yes_no',null),
+      ('Reception','Will the couple''s first dance song be a slow song or an upbeat song?','multiple_choice','Slow song|Upbeat song'),
+      ('Reception','Will the DJ or emcee botch a name in the grand entrance?','yes_no',null),
+      ('Reception','Will there be a bouquet or garter toss?','yes_no',null),
       ('Guests','Will someone take off their shoes by 9 PM?','yes_no',null),
       ('Guests','Will someone attempt a dance-floor stunt (dip, lift, splits)?','yes_no',null),
       ('Guests','Will a grandparent dance to a fast song?','yes_no',null),
