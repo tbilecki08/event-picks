@@ -24,6 +24,9 @@ export const useAdmin = () => useContext(Ctx)!;
 export function errText(e: unknown) {
   if (e instanceof ApiError) {
     if (e.status === 401) return 'Signed out. Reload and enter the passcode.';
+    if (e.code === 'tiebreaker_must_stay_number') return 'The tiebreaker has to stay a number question.';
+    if (e.code === 'type_locked') return 'This question is locked, so its type can’t change. Re-open it first.';
+    if (e.code === 'need_2_to_12_options') return 'Multiple choice needs 2 to 12 answers.';
     return e.code.replace(/_/g, ' ');
   }
   return 'No connection. Try again.';

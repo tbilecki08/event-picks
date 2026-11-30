@@ -988,9 +988,33 @@ export function createApp(
     if (fields.category !== undefined && fields.category !== q.category) {
       fields.sort = await sortForCategory(db, c.var.event.id, String(fields.category), q.id);
     }
+
+    // Changing the type (e.g. Yes/No -> Multiple choice) replaces the answers, so it's only allowed before lock,
+    // and any picks already made on it are cleared (the admin confirms that first).
+    let typeChanged = false;
+    if (b.type !== undefined && b.type !== q.type) {
+      if (!QUESTION_TYPES.includes(b.type)) return c.json({ error: 'invalid_type' }, 400);
+      if (!editable) return c.json({ error: 'type_locked' }, 400);
+      if (c.var.event.tiebreaker_question_id === q.id) return c.json({ error: 'tiebreaker_must_stay_number' }, 400);
+      const labels = defaultOptions(b.type, b.options);
+      if (!labels) return c.json({ error: 'need_2_to_12_options' }, 400);
+      const [{ n }] = await db.q<{ n: number }>(`select count(*)::int as n from picks where question_id = $1`, [q.id]);
+      if (n > 0 && b.clear_picks !== true) return c.json({ error: 'type_change_clears_picks', picks: n }, 409);
+      await db.q(`delete from picks where question_id = $1`, [q.id]);
+      await db.q(`delete from reports where question_id = $1`, [q.id]);
+      await db.q(`delete from options where question_id = $1`, [q.id]);
+      for (let i = 0; i < labels.length; i++) {
+        await db.q(`insert into options (question_id, label, sort) values ($1, $2, $3)`, [q.id, labels[i].slice(0, 80), i + 1]);
+      }
+      fields.type = b.type;
+      typeChanged = true;
+      await audit(db, c.var.event.id, 'question_type_change', { id: q.id, from: q.type, to: b.type, picks_cleared: n });
+    }
     await updateQuestion(db, q.id, fields);
 
-    if (Array.isArray(b.options) && q.type === 'multiple_choice') {
+    if (typeChanged) {
+      // answers were just rebuilt above
+    } else if (Array.isArray(b.options) && q.type === 'multiple_choice') {
       const current = await db.q(`select id from options where question_id = $1`, [q.id]);
       const keep = new Set<string>();
       let sort = 1;

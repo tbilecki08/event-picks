@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { api, usePoll, cx, fmtTime, isoToLocalInput, localInputToIso } from '../../lib';
+import { api, ApiError, usePoll, cx, fmtTime, isoToLocalInput, localInputToIso } from '../../lib';
 import { Btn, Loading } from '../../ui';
 import { errText, useAdmin } from './Admin';
 import { ConfirmBtn } from './Queue';
@@ -115,17 +115,35 @@ function Editor({ q, tz, categories, onDone, onClose }: { q?: AQ; tz: string; ca
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
   const editable = !q || q.status === 'open' || q.status === 'draft';
+  const typeChanged = Boolean(q) && type !== q!.type;
+  const [clearPicks, setClearPicks] = useState<number | null>(null); // picks that a type change would clear
+
+  function changeType(t: string) {
+    setType(t); setClearPicks(null);
+    if (t === 'multiple_choice') {
+      // start from the current answers (e.g. Yes / No) plus a blank one to fill in
+      const cur = opts.filter((o) => o.label.trim()).map((o) => ({ label: o.label }));
+      setOpts(q && t !== q.type ? [...cur, { label: '' }].slice(0, 12) : q ? q.options.map((o) => ({ id: o.id, label: o.label })) : opts);
+    } else if (q && t === q.type) {
+      setOpts(q.options.map((o) => ({ id: o.id, label: o.label })));
+    }
+  }
 
   async function run(fn: () => Promise<unknown>, done = 'Saved.') {
     setBusy(true); setErr(''); setOk('');
-    try { await fn(); setOk(done); onDone(); } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+    try { if ((await fn()) !== false) { setOk(done); onDone(); } } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
   }
 
-  function save() {
+  function save(confirmClear = false) {
     const json: Record<string, unknown> = {
       category, prompt,
-      options: type === 'multiple_choice' || q ? opts.filter((o) => o.label.trim()) : undefined,
+      options: type === 'multiple_choice' || (q && !typeChanged) ? opts.filter((o) => o.label.trim()) : undefined,
     };
+    if (typeChanged) {
+      json.type = type;
+      if (type === 'multiple_choice') json.options = opts.filter((o) => o.label.trim()).map((o) => ({ label: o.label }));
+      if (confirmClear) json.clear_picks = true;
+    }
     if (editable) {
       json.weight = Number(weight);
       json.odds_override = override === '' ? null : Number(override);
@@ -135,7 +153,13 @@ function Editor({ q, tz, categories, onDone, onClose }: { q?: AQ; tz: string; ca
     if (!q) {
       return run(() => api('/api/admin/questions', { json: { ...json, type } }), 'Question added.');
     }
-    return run(() => api(`/api/admin/questions/${q.id}`, { method: 'PUT', json }));
+    return run(async () => {
+      try { await api(`/api/admin/questions/${q.id}`, { method: 'PUT', json }); setClearPicks(null); }
+      catch (e) {
+        if (e instanceof ApiError && e.code === 'type_change_clears_picks') { setClearPicks(e.data?.picks ?? 1); return false; }
+        throw e;
+      }
+    }, typeChanged ? 'Type changed.' : 'Saved.');
   }
 
   return (
@@ -157,14 +181,17 @@ function Editor({ q, tz, categories, onDone, onClose }: { q?: AQ; tz: string; ca
           )}
         </label>
         <label className="text-xs text-muted min-w-0">Type
-          <select className={input} value={type} disabled={Boolean(q)} onChange={(e) => setType(e.target.value)}>
+          <select className={input} value={type} disabled={Boolean(q) && !editable} onChange={(e) => changeType(e.target.value)}>
             {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select></label>
       </div>
       <label className="block text-xs text-muted">Question
         <textarea className={cx(input, 'py-2 min-h-20')} value={prompt} onChange={(e) => setPrompt(e.target.value)} /></label>
 
-      {(type === 'multiple_choice' || (q && type !== 'numeric')) && (
+      {typeChanged && type !== 'multiple_choice' && (
+        <p className="text-xs text-muted">Answers will be {type === 'yes_no' ? 'Yes / No' : type === 'over_under' ? 'Over / Under' : 'a number guests type in'}.</p>
+      )}
+      {(type === 'multiple_choice' || (q && !typeChanged && type !== 'numeric')) && (
         <div className="space-y-2">
           <div className="text-xs text-muted">Answers {!editable && '(locked: you can only fix typos)'}</div>
           {opts.map((o, i) => (
@@ -197,9 +224,18 @@ function Editor({ q, tz, categories, onDone, onClose }: { q?: AQ; tz: string; ca
       )}
 
       <div className="flex flex-wrap gap-2">
-        <Btn disabled={busy || !prompt.trim()} onClick={save}>{q ? 'Save' : 'Add question'}</Btn>
+        <Btn disabled={busy || !prompt.trim()} onClick={() => save()}>{q ? 'Save' : 'Add question'}</Btn>
         {onClose && <Btn variant="dark" onClick={onClose}>Close</Btn>}
       </div>
+      {clearPicks != null && (
+        <div className="rounded-md border-2 border-red-400/70 bg-oxblood/40 p-3 space-y-2">
+          <p className="text-sm">{clearPicks} {clearPicks === 1 ? 'guest has' : 'guests have'} already picked this question. Changing the type clears {clearPicks === 1 ? 'that pick' : 'those picks'} so everyone picks again.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Btn variant="dark" onClick={() => { setClearPicks(null); changeType(q!.type); }}>Keep the old type</Btn>
+            <Btn variant="red" onClick={() => save(true)}>Change type</Btn>
+          </div>
+        </div>
+      )}
 
       {q && (
         <div className="border-t border-ivory/10 pt-3 space-y-2">
@@ -220,7 +256,7 @@ function Editor({ q, tz, categories, onDone, onClose }: { q?: AQ; tz: string; ca
           {(q.status === 'locked' || q.status === 'resolved') && <p className="text-xs text-muted">Resolve from the Results tab.</p>}
         </div>
       )}
-      {err && <p className="text-sm text-red-300">{err}</p>}
+      {err && clearPicks == null && <p className="text-sm text-red-300">{err}</p>}
       {ok && <p className="text-sm text-gold">{ok}</p>}
     </div>
   );

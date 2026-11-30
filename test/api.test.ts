@@ -666,6 +666,33 @@ describe('problem reports', () => {
   });
 });
 
+describe('changing a question type', () => {
+  it('rebuilds answers, asks before clearing picks, and refuses once locked or for the tiebreaker', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    const t = await join('Typey T');
+    const q = (await questions(t)).find((x: any) => x.type === 'yes_no');
+    const put = (json: any) => req(`/api/admin/questions/${q.id}`, { method: 'PUT', admin: true, json });
+    expect((await put({ type: 'multiple_choice', options: [{ label: 'Only one' }] })).data.error).toBe('need_2_to_12_options');
+    await req(`/api/picks/${q.id}`, { method: 'PUT', token: t, json: { option_id: q.options[0].id } });
+    const ask = await put({ type: 'multiple_choice', options: [{ label: 'Red' }, { label: 'Blue' }, { label: 'Green' }] });
+    expect(ask.status).toBe(409);
+    expect(ask.data).toMatchObject({ error: 'type_change_clears_picks', picks: 1 });
+    expect((await put({ type: 'multiple_choice', options: [{ label: 'Red' }, { label: 'Blue' }, { label: 'Green' }], clear_picks: true })).status).toBe(200);
+    let after = (await questions(t)).find((x: any) => x.id === q.id);
+    expect(after.type).toBe('multiple_choice');
+    expect(after.options.map((o: any) => o.label)).toEqual(['Red', 'Blue', 'Green']);
+    expect(after.my_pick).toBeFalsy();
+    expect((await put({ type: 'over_under' })).status).toBe(200);
+    after = (await questions(t)).find((x: any) => x.id === q.id);
+    expect(after.options.map((o: any) => o.label)).toEqual(['Over', 'Under']);
+    const tb = (await req('/api/admin/settings', { admin: true })).data.event.tiebreaker_question_id;
+    expect((await req(`/api/admin/questions/${tb}`, { method: 'PUT', admin: true, json: { type: 'yes_no' } })).data.error).toBe('tiebreaker_must_stay_number');
+    await req(`/api/admin/questions/${q.id}/lock`, { admin: true, json: {} });
+    expect((await put({ type: 'yes_no' })).data.error).toBe('type_locked');
+  });
+});
+
 describe('category ordering', () => {
   it('new and moved questions join the end of their category, for guests and admins', async () => {
     await resetDb();
