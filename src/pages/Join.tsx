@@ -115,13 +115,13 @@ export default function Join() {
               <div>
                 <label className="block text-sm text-muted mb-1" htmlFor="first">First name</label>
                 <input id="first" value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={30}
-                  autoComplete="given-name" autoCapitalize="words" placeholder="Tyler"
+                  autoComplete="given-name" autoCapitalize="words" placeholder="Jane"
                   className="w-full min-h-14 rounded-md bg-ivory text-ink px-4 text-lg placeholder:text-ink/40 outline-none focus:ring-2 ring-gold" />
               </div>
               <div>
                 <label className="block text-sm text-muted mb-1" htmlFor="last">Last name</label>
                 <input id="last" value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={30}
-                  autoComplete="family-name" autoCapitalize="words" placeholder="Brown"
+                  autoComplete="family-name" autoCapitalize="words" placeholder="Doe"
                   className="w-full min-h-14 rounded-md bg-ivory text-ink px-4 text-lg placeholder:text-ink/40 outline-none focus:ring-2 ring-gold" />
               </div>
             </div>
