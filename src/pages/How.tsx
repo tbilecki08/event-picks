@@ -1,3 +1,4 @@
+import { ReportProblem } from '../ReportProblem';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api, money, fmtTime, getToken } from '../lib';
@@ -163,6 +164,7 @@ export default function How() {
         <p className="font-display italic text-lg text-gold">Have fun, cheer loudly, and congratulations to {e.couple_names}!</p>
         {!joined && <Link to="/" className="inline-block underline text-gold">Join the game</Link>}
       </div>
+      <ReportProblem />
       {joined && <GuestNav />}
     </main>
   );

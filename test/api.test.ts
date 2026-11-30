@@ -514,7 +514,7 @@ describe('payment options', () => {
 
   it('adds the payment columns to an older database automatically', async () => {
     await resetDb();
-    await pg.exec(`drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at; alter table guests drop column paid_claimed_at, drop column paid_method, drop column paid_claim_rejected_at, drop column paid_note;`);
+    await pg.exec(`drop table issues; drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at; alter table guests drop column paid_claimed_at, drop column paid_method, drop column paid_claim_rejected_at, drop column paid_note;`);
     (await import('../worker/app')).resetSchemaCheck();
     const ev = (await req('/api/event')).data.event;
     expect(ev.apple_pay_phone).toBe('');
@@ -611,6 +611,33 @@ describe('reset scopes', () => {
     expect(after[2].status).toBe('draft');
     expect(after[3].prompt).toBe(before[3][1]);
     expect((await req('/api/admin/settings', { admin: true })).data.event.ready_at).toBeTruthy();
+  });
+});
+
+describe('problem reports', () => {
+  it('guests (signed in or not) can report; admin sees, resolves and deletes; reset clears them', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    const t = await join('Reporter R');
+    expect((await req('/api/issues', { token: t, json: { message: 'x' } })).status).toBe(400);
+    expect((await req('/api/issues', { token: t, json: { message: 'My pick will not save', page: '/play', name: 'Ignored' } })).status).toBe(200);
+    expect((await req('/api/issues', { json: { message: "Can't sign in", page: '/', name: 'Uncle Bob' } })).status).toBe(200);
+    let r = (await req('/api/admin/issues', { admin: true })).data;
+    expect(r.open).toBe(2);
+    const mine = r.issues.find((i: any) => i.message === 'My pick will not save');
+    expect(mine.name).toBe('Reporter R'); // logged under the signed-in guest, not the typed name
+    expect(mine.signed_in).toBe(true);
+    expect(r.issues.find((i: any) => i.name === 'Uncle Bob').signed_in).toBe(false);
+    expect((await req('/api/admin/issues', {})).status).toBe(401);
+    await req(`/api/admin/issues/${mine.id}`, { method: 'PUT', admin: true, json: { status: 'resolved' } });
+    expect((await req('/api/admin/issues/count', { admin: true })).data.open).toBe(1);
+    // rate limit: 5 per 15 minutes per guest
+    for (let i = 0; i < 4; i++) await req('/api/issues', { token: t, json: { message: 'again ' + i } });
+    expect((await req('/api/issues', { token: t, json: { message: 'one too many' } })).status).toBe(429);
+    await req(`/api/admin/issues/${mine.id}`, { method: 'DELETE', admin: true });
+    expect((await req('/api/admin/issues', { admin: true })).data.issues.some((i: any) => i.id === mine.id)).toBe(false);
+    await req('/api/admin/reset', { admin: true, json: { confirm: 'RESET', scope: 'ready' } });
+    expect((await req('/api/admin/issues', { admin: true })).data.issues).toHaveLength(0);
   });
 });
 

@@ -10,8 +10,8 @@ const input = 'w-full min-h-12 rounded-md bg-ivory text-ink px-3';
 
 type ResetScope = 'all' | 'guests' | 'picks' | 'results' | 'payments' | 'gifts';
 const RESETS: Record<ResetScope, { label: string; what: string }> = {
-  all: { label: 'Reset all', what: 'Removes every guest with their picks, payments and gifts, and re-opens all questions. Use the day before the wedding to clear test data.' },
-  guests: { label: 'Reset guests', what: 'Removes every guest, along with their picks, PINs, payments and gifts.' },
+  all: { label: 'Reset all', what: 'Removes every guest with their picks, payments, gifts and problem reports, and re-opens all questions. Use the day before the wedding to clear test data.' },
+  guests: { label: 'Reset guests', what: 'Removes every guest, along with their picks, PINs, payments, gifts and problem reports.' },
   picks: { label: 'Reset picks', what: 'Deletes every pick and re-opens all questions. Guests, PINs and payments stay.' },
   results: { label: 'Reset questions', what: 'Re-opens every question and clears answers, frozen odds and the winner reveal. Picks stay; questions you turned off stay off.' },
   payments: { label: 'Reset payments', what: 'Marks everyone unpaid and clears “I’ve sent my buy-in” claims. Picks stay.' },
@@ -311,7 +311,7 @@ function EventReady({ onDone }: { onDone: (msg: string) => void }) {
       <h2 className="font-display text-xl font-bold text-gold">Event ready</h2>
       <div className="rounded-md border-2 border-gold/60 bg-ink-2 p-3 space-y-3">
         <p className="text-sm">
-          Gives guests a <b>fresh sign-up</b>: removes every guest and what they did (names, PINs, picks, payments, gifts).
+          Gives guests a <b>fresh sign-up</b>: removes every guest and what they did (names, PINs, picks, payments, gifts, problem reports).
         </p>
         <p className="text-sm">
           <b>Everything else stays exactly as you set it</b>: questions (wording, order, on/off), lock time, buy-in, payout, Zelle and Apple Cash details, theme and QR signs.

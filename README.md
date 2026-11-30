@@ -108,3 +108,7 @@ Files: `supabase/` (schema, odds and lock functions, seed), `worker/` (API: `app
 ## "I've sent my buy-in"
 
 After paying, guests tap **I've sent my buy-in** and pick how they sent it (Zelle, Apple Cash or Other). They then show as **To check** in Admin → Guests (the Guests tab shows a count badge). Find the payment, then tap **Confirm paid**, or **Not received** to ask the guest to check and try again. A claim never counts toward the pot until you confirm it.
+
+## Problem reports
+
+Every guest page has a small **Something not working? Report a problem** link. Signed-in guests' reports are logged under their name automatically; people who haven't signed in type a name. Reports show in **Admin → Issues** (with a count on the tab), including which page they were on and their phone/browser. Mark them resolved or delete them. Limit: 5 reports per person per 15 minutes. **Set event ready** clears them.

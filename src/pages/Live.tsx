@@ -1,3 +1,4 @@
+import { ReportProblem } from '../ReportProblem';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError, usePoll, money, pct, cx, getToken, clearToken } from '../lib';
@@ -124,6 +125,7 @@ export default function Live() {
           {me && <Link to="/play" className="block"><Btn className="w-full">Make my picks</Btn></Link>}
         </section>
       )}
+      <ReportProblem />
       <GuestNav />
     </main>
   );

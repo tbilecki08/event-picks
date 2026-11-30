@@ -148,7 +148,8 @@ async function ensureSchema(db: Db) {
   const [{ g }] = await db.q<{ g: boolean }>(
     `select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'gifts' and column_name = 'kind') as g`,
   );
-  if (n < 17 || !g) {
+  const [{ hasIssues }] = await db.q<{ hasIssues: boolean }>(`select to_regclass('public.issues') is not null as "hasIssues"`);
+    if (n < 17 || !g || !hasIssues) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table guests add column if not exists paid_claimed_at timestamptz`);
@@ -166,6 +167,20 @@ async function ensureSchema(db: Db) {
     await db.q(`alter table events add column if not exists pay_message text not null default ''`);
     await db.q(`alter table events add column if not exists zelle_qr_at timestamptz`);
     await db.q(`alter table events add column if not exists ready_at timestamptz`);
+    await db.q(`create table if not exists issues (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references events(id) on delete cascade,
+  guest_id uuid references guests(id) on delete cascade,
+  name text not null default '',
+  message text not null,
+  page text not null default '',
+  device text not null default '',
+  status text not null default 'open' check (status in ('open', 'resolved')),
+  created_at timestamptz not null default now(),
+  resolved_at timestamptz
+)`);
+    await db.q(`create index if not exists issues_event_idx on issues (event_id, created_at desc)`);
+    await db.q(`alter table issues enable row level security`);
     await db.q(`create table if not exists event_images (
   event_id uuid not null references events(id) on delete cascade,
   kind text not null,
@@ -416,6 +431,25 @@ export function createApp(
     const gifts = await giftTotals(c.var.db, e.id);
     const share = Math.round((pot * Math.min(100, Math.max(0, e.couple_cut_pct))) / 100);
     return c.json({ event: publicEvent(e), pot_cents: pot, fund_cents: share + gifts.received_cents, guests, reveal: e.reveal_at != null, now: new Date().toISOString() });
+  });
+
+  // "Report a problem": signed-in guests are logged under their name; others type a name.
+  app.post('/api/issues', async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const b = await body(c);
+    const message = String(b.message ?? '').trim().slice(0, 500);
+    if (message.length < 3) return c.json({ error: 'write_a_short_message' }, 400);
+    const g = await currentGuest(c);
+    const name = g ? g.name : String(b.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (await rateLimited(db, `issue:${g?.id ?? ip(c)}`, 5, 15 * 60)) return c.json({ error: 'too_many_reports' }, 429);
+    const page = String(b.page ?? '').slice(0, 60);
+    const device = String(c.req.header('user-agent') ?? '').slice(0, 200);
+    await db.q(
+      `insert into issues (event_id, guest_id, name, message, page, device) values ($1, $2, $3, $4, $5, $6)`,
+      [e.id, g?.id ?? null, name, message, page, device],
+    );
+    return c.json({ ok: true });
   });
 
   app.get('/api/pay/zelle-qr', async (c) => {
@@ -1252,6 +1286,40 @@ export function createApp(
     return c.json({ event: raw });
   });
 
+  // ---------------- problem reports from guests
+  admin.get('/issues', async (c) => {
+    const rows = await c.var.db.q(
+      `select i.id, i.name, i.message, i.page, i.device, i.status, i.created_at, i.resolved_at, i.guest_id,
+              g.paid, (i.guest_id is not null) as signed_in
+         from issues i left join guests g on g.id = i.guest_id
+        where i.event_id = $1
+        order by (i.status = 'open') desc, i.created_at desc
+        limit 500`,
+      [c.var.event.id],
+    );
+    const open = rows.filter((r: any) => r.status === 'open').length;
+    return c.json({ issues: rows, open });
+  });
+  admin.get('/issues/count', async (c) => {
+    const [{ n }] = await c.var.db.q<{ n: number }>(
+      `select count(*)::int as n from issues where event_id = $1 and status = 'open'`, [c.var.event.id]);
+    return c.json({ open: n });
+  });
+  admin.put('/issues/:id', async (c) => {
+    const b = await body(c);
+    const status = b.status === 'resolved' ? 'resolved' : 'open';
+    await c.var.db.q(
+      `update issues set status = $3, resolved_at = case when $3 = 'resolved' then now() else null end
+        where id = $1 and event_id = $2`,
+      [c.req.param('id'), c.var.event.id, status],
+    );
+    return c.json({ ok: true });
+  });
+  admin.delete('/issues/:id', async (c) => {
+    await c.var.db.q(`delete from issues where id = $1 and event_id = $2`, [c.req.param('id'), c.var.event.id]);
+    return c.json({ ok: true });
+  });
+
   // ---------------- payment QR image (Zelle QR from the bank app)
   admin.put('/pay/zelle-qr', async (c) => {
     const db = c.var.db;
@@ -1456,7 +1524,8 @@ export function createApp(
 
     if (all || scope === 'guests') {
       counts.guests = await count(`select count(*)::int as n from guests where event_id = $1`);
-      await db.q(`delete from guests where event_id = $1`, [e.id]); // cascades sessions, picks, reports, their gifts
+      await db.q(`delete from guests where event_id = $1`, [e.id]); // cascades sessions, picks, reports, their gifts, their issues
+      await db.q(`delete from issues where event_id = $1`, [e.id]);
       await db.q(`delete from rate_hits`);
     }
     if (scope === 'picks') {

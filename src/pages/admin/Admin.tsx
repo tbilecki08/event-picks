@@ -8,6 +8,7 @@ import Guests from './Guests';
 import Settings from './Settings';
 import Qr from './Qr';
 import Fund from './Fund';
+import Issues from './Issues';
 
 export interface AdminEvent {
   id: string; slug: string; couple_names: string; wedding_date: string | null; timezone: string;
@@ -52,6 +53,7 @@ export default function Admin() {
           <NavLink end to="/admin" className={tab}>Results</NavLink>
           <NavLink to="/admin/questions" className={tab}>Questions</NavLink>
           <NavLink to="/admin/guests" className={tab}><GuestsTabLabel /></NavLink>
+          <NavLink to="/admin/issues" className={tab}><IssuesTabLabel /></NavLink>
           <NavLink to="/admin/fund" className={tab}>Fund</NavLink>
           <NavLink to="/admin/settings" className={tab}>Settings</NavLink>
           <NavLink to="/admin/qr" className={tab}>QR signs</NavLink>
@@ -69,6 +71,7 @@ export default function Admin() {
             <Route index element={<Queue />} />
             <Route path="questions" element={<Questions />} />
             <Route path="guests" element={<Guests />} />
+            <Route path="issues" element={<Issues />} />
             <Route path="fund" element={<Fund />} />
             <Route path="settings" element={<Settings />} />
             <Route path="qr" element={<Qr />} />
@@ -117,6 +120,18 @@ function GuestsTabLabel() {
     <span className="flex items-center gap-1.5">
       Guests
       {n > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-oxblood text-gold text-[11px] font-bold grid place-items-center border border-gold/60" title={`${n} to check`}>{n}</span>}
+    </span>
+  );
+}
+
+/** "Issues" tab with a count of open problem reports. */
+function IssuesTabLabel() {
+  const { data } = usePoll(() => api<{ open: number }>('/api/admin/issues/count'), 30000);
+  const n = data?.open ?? 0;
+  return (
+    <span className="flex items-center gap-1.5">
+      Issues
+      {n > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-oxblood text-gold text-[11px] font-bold grid place-items-center border border-gold/60" title={`${n} open`}>{n}</span>}
     </span>
   );
 }

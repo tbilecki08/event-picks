@@ -33,6 +33,21 @@ create table if not exists events (
   created_at timestamptz not null default now()
 );
 
+-- "Report a problem" messages from guests (shown in Admin -> Issues).
+create table if not exists issues (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references events(id) on delete cascade,
+  guest_id uuid,                -- set when a signed-in guest reports (FK added below, after guests)
+  name text not null default '',
+  message text not null,
+  page text not null default '',
+  device text not null default '',
+  status text not null default 'open' check (status in ('open', 'resolved')),
+  created_at timestamptz not null default now(),
+  resolved_at timestamptz
+);
+create index if not exists issues_event_idx on issues (event_id, created_at desc);
+
 -- Uploaded images (the Zelle QR code from the bank app).
 create table if not exists event_images (
   event_id uuid not null references events(id) on delete cascade,
@@ -161,6 +176,11 @@ create index if not exists rate_hits_key_idx on rate_hits(key, created_at);
 alter table events enable row level security;
 alter table guests enable row level security;
 alter table event_images enable row level security;
+alter table issues enable row level security;
+do $$ begin
+  alter table issues add constraint issues_guest_fk foreign key (guest_id) references guests(id) on delete cascade;
+exception when duplicate_object then null;
+end $$;
 alter table guest_sessions enable row level security;
 alter table questions enable row level security;
 alter table options enable row level security;

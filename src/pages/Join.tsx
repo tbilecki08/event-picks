@@ -1,3 +1,4 @@
+import { ReportProblem } from '../ReportProblem';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, setToken, ApiError, money, fmtTime } from '../lib';
@@ -125,6 +126,7 @@ export default function Join() {
         {err && <p className="text-center text-sm text-red-300">{err}</p>}
 
         <Link to="/how" className="block text-center text-gold underline underline-offset-4">See how it works</Link>
+        <ReportProblem />
         {event && (
           <p className="text-center text-xs text-muted leading-relaxed">
             {event.fun_only ? <>Free to play · Playing for {prizeLabel(event).toLowerCase() === 'bragging rights' ? 'bragging rights' : prizeLabel(event)}</> : <>Buy-in {money(event.buy_in_cents)} · Pot so far {money(pot)}</>}

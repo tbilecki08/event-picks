@@ -1,3 +1,4 @@
+import { ReportProblem } from '../ReportProblem';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, usePoll, fmtTime, pct, cx, clearToken } from '../lib';
 import { Btn, Chip, GuestNav, InfoBanner, Loading, Title, type PublicEvent } from '../ui';
@@ -158,6 +159,7 @@ export default function Play() {
           </section>
         ))}
       </div>
+      <ReportProblem />
       <GuestNav />
     </main>
   );
