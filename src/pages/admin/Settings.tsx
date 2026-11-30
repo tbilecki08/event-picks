@@ -8,6 +8,18 @@ import { ConfirmBtn } from './Queue';
 
 const input = 'w-full min-h-12 rounded-md bg-ivory text-ink px-3';
 
+/** Common US time zones; daylight saving is handled automatically. */
+const US_ZONES: [string, string][] = [
+  ['America/New_York', 'Eastern'],
+  ['America/Chicago', 'Central'],
+  ['America/Denver', 'Mountain'],
+  ['America/Phoenix', 'Arizona (no DST)'],
+  ['America/Los_Angeles', 'Pacific'],
+  ['America/Anchorage', 'Alaska'],
+  ['Pacific/Honolulu', 'Hawaii'],
+  ['America/Puerto_Rico', 'Atlantic (Puerto Rico)'],
+];
+
 type ResetScope = 'all' | 'guests' | 'picks' | 'results' | 'payments' | 'gifts';
 const RESETS: Record<ResetScope, { label: string; what: string }> = {
   all: { label: 'Reset all', what: 'Removes every guest with their picks, payments, gifts and problem reports, and re-opens all questions. Use the day before the wedding to clear test data.' },
@@ -161,9 +173,12 @@ export default function Settings() {
           <label className="text-xs text-muted">Wedding date
             <input type="date" className={input} value={f.wedding_date} onChange={(e) => set('wedding_date', e.target.value)} /></label>
           <label className="text-xs text-muted">Time zone
-            <input className={input} value={f.timezone} onChange={(e) => set('timezone', e.target.value)} /></label>
+            <select className={input} value={f.timezone} onChange={(e) => set('timezone', e.target.value)}>
+              {!US_ZONES.some(([z]) => z === f.timezone) && <option value={f.timezone}>{f.timezone}</option>}
+              {US_ZONES.map(([z, label]) => <option key={z} value={z}>{label}</option>)}
+            </select></label>
         </div>
-        <label className="block text-xs text-muted">Global lock time ({f.timezone}). Suggested: just before the ceremony starts.
+        <label className="block text-xs text-muted">Global lock time ({US_ZONES.find(([z]) => z === f.timezone)?.[1] ?? f.timezone} time). Suggested: just before the ceremony starts.
           <input type="datetime-local" className={input} value={f.lock_at} onChange={(e) => set('lock_at', e.target.value)} /></label>
         {event.lock_at && <p className="text-xs text-muted">Currently: {fmtTime(event.lock_at, tz, true)}</p>}
         <div className={f.fun_only ? 'rounded-lg border-2 border-gold bg-oxblood/40 p-3 space-y-2' : 'rounded-lg border border-ivory/15 p-3 space-y-2'}>
