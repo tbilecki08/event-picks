@@ -4,7 +4,7 @@ import { Btn, Loading } from '../../ui';
 import { errText, useAdmin } from './Admin';
 import { ConfirmBtn } from './Queue';
 
-interface G { id: string; name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null }
+interface G { id: string; name: string; full_name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null }
 
 export default function Guests() {
   const { event } = useAdmin();
@@ -20,7 +20,7 @@ export default function Guests() {
 
   const paid = data.guests.filter((g) => g.paid).length;
   const awaiting = fun ? [] : data.guests.filter((g) => !g.paid && g.paid_claimed_at);
-  const shown = data.guests.filter((g) => g.name.toLowerCase().includes(filter.toLowerCase()));
+  const shown = data.guests.filter((g) => `${g.full_name} ${g.name}`.toLowerCase().includes(filter.toLowerCase()));
 
   async function togglePaid(g: G) {
     setErr('');
@@ -62,7 +62,7 @@ export default function Guests() {
           <p className="text-xs text-muted">Find each payment, then confirm it. “Not received” tells the guest to check and try again.</p>
           {awaiting.map((g) => (
             <div key={g.id} className="rounded-md bg-ink-2 border border-ivory/10 p-2">
-              <div className="font-semibold">{g.name}</div>
+              <div className="font-semibold">{g.full_name}{g.full_name !== g.name && <span className="text-xs text-muted font-normal"> (shown as {g.name})</span>}</div>
               <div className="text-xs text-muted">
                 {money(data.buy_in_cents)} by {g.paid_method === 'other' && g.paid_note ? <b className="text-ivory">“{g.paid_note}”</b> : METHOD[g.paid_method ?? 'other'] ?? 'other'} · said paid {fmtTime(g.paid_claimed_at!, event.timezone, true)}
               </div>
@@ -100,9 +100,10 @@ export default function Guests() {
                 className={cx('min-h-12 w-20 rounded-md font-bold text-sm border-2 leading-tight', g.paid ? 'bg-gold text-ink border-gold' : g.paid_claimed_at ? 'border-gold text-gold border-dashed' : 'border-ivory/30 text-muted')}>
                 {g.paid ? '✓ Paid' : g.paid_claimed_at ? 'To check' : 'Unpaid'}
               </button>}
-              <button className="flex-1 text-left" onClick={() => { setRenaming(renaming === g.id ? null : g.id); setNewName(g.name); }}>
+              <button className="flex-1 text-left" onClick={() => { setRenaming(renaming === g.id ? null : g.id); setNewName(g.full_name); }}>
                 <div className="font-semibold">
-                  {g.name}
+                  {g.full_name}
+                  {g.full_name !== g.name && <span className="text-xs text-muted font-normal"> · shown as {g.name}</span>}
                   {g.hidden_on_tv && <span className="ml-2 text-[10px] font-bold uppercase bg-oxblood text-gold px-1.5 py-0.5 rounded">hidden from TV</span>}
                 </div>
                 <div className="text-xs text-muted">
@@ -116,7 +117,7 @@ export default function Guests() {
             {renaming === g.id && (
               <div className="mt-2 space-y-2">
                 <div className="flex gap-2">
-                  <input className="flex-1 min-h-12 rounded-md bg-ivory text-ink px-3" value={newName} onChange={(e) => setNewName(e.target.value)} />
+                  <input className="flex-1 min-h-12 rounded-md bg-ivory text-ink px-3" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="First and last name" />
                   <Btn onClick={() => rename(g)}>Rename</Btn>
                 </div>
                 <div className="grid grid-cols-3 gap-2">

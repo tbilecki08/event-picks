@@ -71,6 +71,8 @@ create table if not exists guests (
   joined_at timestamptz not null default now(),
   pin_hash text,
   hidden_on_tv boolean not null default false,
+  first_name text,                      -- as typed at sign-up
+  last_name text,                       -- public name is "First L" unless two would match, then the full name
   paid_claimed_at timestamptz,          -- guest tapped "I've sent my buy-in" (awaiting the admin's check)
   paid_method text,                     -- zelle | apple_cash | other
   paid_note text,                       -- for "other": how they paid (e.g. cash)

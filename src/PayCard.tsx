@@ -63,7 +63,7 @@ export function PayCard({ event, guestName }: { event: PublicEvent; guestName?: 
   );
 }
 
-export type PayState = { paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null };
+export type PayState = { full_name?: string; paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null };
 const METHOD_LABEL: Record<string, string> = { zelle: 'Zelle', apple_cash: 'Apple Cash', other: 'another way' };
 
 /** Under the buy-in box: pay options, then "I've sent my buy-in" -> awaiting the admin's check -> paid. */
@@ -125,7 +125,7 @@ export function BuyInStatus({ event, guestName, data, setData }: {
           </button>
         )}
       </div>
-      {showPay && <PayCard event={event} guestName={guestName} />}
+      {showPay && <PayCard event={event} guestName={data.full_name || guestName} />}
       <div className="flex flex-col items-center gap-2">
         {!choosing ? (
           <button onClick={() => setChoosing(true)} className="min-h-11 px-5 rounded-md border-2 border-gold/60 text-gold font-bold text-sm">

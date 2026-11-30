@@ -58,9 +58,10 @@ describe('join', () => {
     const t = await join('  Mike   Smith ');
     expect(t).toBeTruthy();
     const me = await req('/api/me', { token: t });
-    expect(me.data.guest.name).toBe('Mike Smith');
+    expect(me.data.guest.name).toBe('Mike S'); // public: first name + last initial
+    expect(me.data.guest.full_name).toBe('Mike Smith');
     const dup = await req('/api/join', { json: { name: 'mike smith', pin: '9999' } });
-    expect(dup.data).toEqual({ exists: true, name: 'Mike Smith', has_pin: true });
+    expect(dup.data).toMatchObject({ exists: true, name: 'Mike S', has_pin: true });
     // signing back in needs the right PIN
     expect((await req('/api/join', { json: { name: 'MIKE SMITH', resume: true, pin: '0000' } })).status).toBe(401);
     expect((await req('/api/join', { json: { name: 'MIKE SMITH', resume: true } })).status).toBe(401);
@@ -69,6 +70,30 @@ describe('join', () => {
     // both phones stay signed in
     expect((await req('/api/me', { token: t })).status).toBe(200);
     expect((await req('/api/me', { token: resumed.data.token })).status).toBe(200);
+  });
+  it('first + last name: public "First L", full names only when two would match', async () => {
+    expect((await req('/api/join', { json: { first_name: 'Tyler', last_name: ' ', pin: '1111' } })).data.error).toBe('need_first_and_last_name');
+    const t1 = await req('/api/join', { json: { first_name: 'tyler', last_name: 'brown', pin: '1111' } });
+    expect(t1.data.guest.name).toBe('Tyler B');
+    const t2 = await req('/api/join', { json: { first_name: 'Tyler', last_name: 'Baker', pin: '2222' } });
+    expect(t2.data.guest.name).toBe('Tyler Baker');
+    const me1 = (await req('/api/me', { token: t1.data.token })).data.guest;
+    expect(me1.name).toBe('Tyler Brown'); // the earlier Tyler B is spelled out too
+    expect(me1.full_name).toBe('Tyler Brown');
+    await req('/api/join', { json: { first_name: 'Tyler', last_name: 'Cole', pin: '3333' } });
+    const board = JSON.stringify((await req('/api/board')).data);
+    expect(board).toContain('Tyler Brown'); expect(board).toContain('Tyler Baker'); expect(board).toContain('Tyler C');
+    // same full name = same person -> sign back in with PIN
+    const again = await req('/api/join', { json: { first_name: 'TYLER', last_name: 'BROWN', pin: '9999' } });
+    expect(again.data).toMatchObject({ exists: true, name: 'Tyler Brown' });
+    expect((await req('/api/join', { json: { first_name: 'Tyler', last_name: 'Brown', pin: '1111', resume: true } })).data.guest.id).toBe(t1.data.guest.id);
+    // removing Tyler Baker gives Tyler Brown his short name back
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    await req(`/api/admin/guests/${t2.data.guest.id}`, { method: 'DELETE', admin: true });
+    expect((await req('/api/me', { token: t1.data.token })).data.guest.name).toBe('Tyler B');
+    // admin fixes a name with "First Last"
+    await req(`/api/admin/guests/${t1.data.guest.id}`, { method: 'PUT', admin: true, json: { name: 'Tyler Cobb' } });
+    expect((await req('/api/me', { token: t1.data.token })).data.guest.name).toBe('Tyler Cobb'); // clashes with Tyler C
   });
   it('requires a 4-digit PIN, locks out PIN guessing, and admin can reset it', async () => {
     expect((await req('/api/join', { json: { name: 'Nina' } })).data.error).toBe('pin_required');
@@ -327,10 +352,10 @@ describe('hide from TV and winner reveal', () => {
     const q = (await questions(t))[0];
     await req(`/api/picks/${q.id}`, { method: 'PUT', token: t, json: { option_id: q.options[0].id } });
     await req(`/api/admin/questions/${q.id}/resolve`, { admin: true, json: { option_id: q.options[0].id } });
-    const g = (await req('/api/admin/guests', { admin: true })).data.guests.find((x: any) => x.name === 'Rude Name');
+    const g = (await req('/api/admin/guests', { admin: true })).data.guests.find((x: any) => x.full_name === 'Rude Name');
     await req(`/api/admin/guests/${g.id}`, { method: 'PUT', admin: true, json: { hidden_on_tv: true } });
     const b = await board();
-    expect(JSON.stringify(b)).not.toContain('Rude Name');
+    expect(JSON.stringify(b)).not.toContain('Rude N');
     const row = b.leaderboard.find((r: any) => r.guest_id === g.id);
     expect(row).toMatchObject({ name: 'Hidden guest', hidden: true, rank: 1 });
     expect(row.points).toBeGreaterThan(0);

@@ -98,6 +98,7 @@ export const prizeLabel = (e: PublicEvent) => e.prize_note?.trim() || 'Bragging 
 export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent; pot: number; fund?: number; guestName?: string }) {
   const [showPay, setShowPay] = useState(false);
   const pay = usePayState(!!guestName && !event.fun_only);
+  const memoName = pay.data?.full_name || guestName; // full name, so the payment can always be matched
   if (event.fun_only) {
     return (
       <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm flex items-center gap-3">
@@ -136,7 +137,7 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
           {event.payment_note && <> · {event.payment_note}</>}
         </div>
         <div className="mt-1 rounded bg-ink/40 border border-gold/30 px-2 py-1.5 text-xs leading-snug">
-          <b className="text-gold">Important:</b> put {guestName ? <>your name <b className="text-ivory whitespace-nowrap">“{guestName}”</b></> : <>your name exactly as you entered it here</>} in the Zelle memo so we can mark you as paid.{event.apple_pay_phone && <> Paying with Apple Cash? Your name is already in the iMessage.</>}
+          <b className="text-gold">Important:</b> put {memoName ? <>your name <b className="text-ivory whitespace-nowrap">“{memoName}”</b></> : <>your first and last name</>} in the Zelle memo so we can mark you as paid.{event.apple_pay_phone && <> Paying with Apple Cash? Your name is already in the iMessage.</>}
         </div>
         {fund != null && fund > 0 && (
           <div className="text-gold text-xs mt-0.5">💍 Honeymoon fund so far: <b>{money(fund)}</b></div>

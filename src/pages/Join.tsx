@@ -20,12 +20,15 @@ function PinInput({ value, onChange, id, autoFocus }: { value: string; onChange:
   );
 }
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export default function Join() {
   const nav = useNavigate();
   const [event, setEvent] = useState<PublicEvent | null>(null);
   const [pot, setPot] = useState(0);
   const [me, setMe] = useState<{ name: string } | null>(null);
-  const [name, setName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [pin, setPin] = useState('');
   const [exists, setExists] = useState<{ name: string; has_pin: boolean } | null>(null);
   const [resumePin, setResumePin] = useState('');
@@ -43,13 +46,14 @@ export default function Join() {
     if (resume && resumePin.length !== 4) { setErr(exists?.has_pin ? 'Enter your 4-digit PIN.' : 'Choose a 4-digit PIN.'); return; }
     setBusy(true);
     try {
-      const d = await api('/api/join', { json: resume ? { name: exists!.name, resume: true, pin: resumePin } : { name, pin } });
+      const who = { first_name: firstName, last_name: lastName };
+      const d = await api('/api/join', { json: resume ? { ...who, resume: true, pin: resumePin } : { ...who, pin } });
       if (d.exists) { setExists({ name: d.name, has_pin: d.has_pin }); setResumePin(''); return; }
       setToken(d.token);
       nav('/play');
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
-      setErr(code === 'invalid_name' ? 'Names need 1–40 characters.'
+      setErr(code === 'need_first_and_last_name' || code === 'invalid_name' ? 'Enter your first and last name (up to 30 letters each).'
         : code === 'wrong_pin' ? 'That PIN doesn’t match. Try again.'
         : code === 'too_many_pin_tries' ? 'Too many wrong PINs. Ask the couple’s helper to reset it, or wait 15 minutes.'
         : code === 'pin_required' ? 'Enter a 4-digit PIN.'
@@ -93,32 +97,43 @@ export default function Join() {
           <form className="rounded-md bg-ink-3 p-5 text-center space-y-3 pop" onSubmit={(e) => { e.preventDefault(); submit(true); }}>
             <p className="font-display text-xl">Is this you?</p>
             <p className="text-sm text-muted">
-              Someone already joined as <b className="text-ivory">{exists.name}</b>.{' '}
+              Someone already joined as <b className="text-ivory">{firstName.trim()} {lastName.trim()}</b>.{' '}
               {exists.has_pin ? 'Enter your PIN to sign back in.' : 'Choose a 4-digit PIN to sign back in.'}
             </p>
             <label className="sr-only" htmlFor="rpin">PIN</label>
             <PinInput id="rpin" value={resumePin} onChange={setResumePin} autoFocus />
-            <Btn type="submit" className="w-full" disabled={busy || resumePin.length !== 4}>Continue as {exists.name}</Btn>
+            <Btn type="submit" className="w-full" disabled={busy || resumePin.length !== 4}>Continue as {firstName.trim()} {lastName.trim()}</Btn>
             <Btn variant="ghost" className="w-full" onClick={() => { setExists(null); setErr(''); }}>
-              No, I'm a different {exists.name.split(' ')[0]}
+              No, I'm a different {firstName.trim()}
             </Btn>
-            <p className="text-xs text-muted">Tip: add a last initial, like "{exists.name.split(' ')[0]} R."</p>
+            <p className="text-xs text-muted">Tip: add a middle initial to your first name, like "{firstName.trim()} J."</p>
           </form>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-3">
-            <label className="block text-sm text-muted" htmlFor="name">{me ? 'Or join as someone new' : 'Your name'}</label>
-            <input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={40}
-              autoComplete="name"
-              placeholder="First name + last initial"
-              className="w-full min-h-14 rounded-md bg-ivory text-ink px-4 text-lg placeholder:text-ink/40 outline-none focus:ring-2 ring-gold"
-            />
+            {me && <p className="text-sm text-muted">Or join as someone new</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-sm text-muted mb-1" htmlFor="first">First name</label>
+                <input id="first" value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={30}
+                  autoComplete="given-name" autoCapitalize="words" placeholder="Tyler"
+                  className="w-full min-h-14 rounded-md bg-ivory text-ink px-4 text-lg placeholder:text-ink/40 outline-none focus:ring-2 ring-gold" />
+              </div>
+              <div>
+                <label className="block text-sm text-muted mb-1" htmlFor="last">Last name</label>
+                <input id="last" value={lastName} onChange={(e) => setLastName(e.target.value)} maxLength={30}
+                  autoComplete="family-name" autoCapitalize="words" placeholder="Brown"
+                  className="w-full min-h-14 rounded-md bg-ivory text-ink px-4 text-lg placeholder:text-ink/40 outline-none focus:ring-2 ring-gold" />
+              </div>
+            </div>
+            <p className="text-xs text-muted -mt-1">
+              Everyone else sees {firstName.trim() && lastName.trim()
+                ? <b className="text-ivory">“{cap(firstName.trim())} {lastName.trim().charAt(0).toUpperCase()}”</b>
+                : 'your first name and last initial'}
+              {' '}(or your full name if another guest shares it).
+            </p>
             <label className="block text-sm text-muted" htmlFor="pin">Pick a 4-digit PIN <span className="text-xs">(to sign back in on another phone)</span></label>
             <PinInput id="pin" value={pin} onChange={setPin} />
-            <Btn type="submit" className="w-full text-lg" disabled={busy || !name.trim() || pin.length !== 4}>
+            <Btn type="submit" className="w-full text-lg" disabled={busy || !firstName.trim() || !lastName.trim() || pin.length !== 4}>
               {busy ? 'Pulling up a chair…' : 'Take a seat'}
             </Btn>
           </form>

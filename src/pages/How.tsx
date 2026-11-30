@@ -54,12 +54,12 @@ export default function How() {
       </div>
 
       <Section n={1} title={e.fun_only ? 'Joining' : 'Joining and paying in'}>
-        <p>Type your name and pick a 4-digit PIN. The PIN only matters if you need to sign in again on a different phone.</p>
+        <p>Enter your first and last name and pick a 4-digit PIN. Other guests see your first name and last initial (or your full name if someone else shares it). The PIN only matters if you need to sign in again on a different phone.</p>
         {e.buy_in_cents > 0 ? (
           <>
             <p>
               Playing for the prize costs <b className="text-gold">{money(e.buy_in_cents)}</b>
-              {e.payment_note ? <>, paid to <b>{e.payment_note}</b></> : null}. You pay that outside the app. <b>Put your name exactly as you entered it in the app in the Zelle memo</b>, so a helper can find you and tick you off as paid once it arrives.
+              {e.payment_note ? <>, paid to <b>{e.payment_note}</b></> : null}. You pay that outside the app. <b>Put your first and last name in the Zelle memo</b>, so a helper can find you and tick you off as paid once it arrives.
             </p>
             {e.prize_paid_only && (
               <p>To win money you need to be marked as paid and have joined before picks lock. Anyone can still play just for fun,

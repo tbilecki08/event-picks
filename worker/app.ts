@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import {
-  rankRows, computePayout, normalizeName, nameKey, toCsv,
+  rankRows, computePayout, normalizeName, nameKey, splitFullName, shortName, fullNameOf, toCsv,
   type BoardRow, type PayoutMode,
 } from './logic';
 
@@ -142,20 +142,22 @@ async function ensureSchema(db: Db) {
   const [{ n }] = await db.q<{ n: number }>(
     `select count(*)::int as n from information_schema.columns
       where table_schema = 'public'
-        and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv', 'paid_claimed_at', 'paid_method', 'paid_claim_rejected_at', 'paid_note'))
+        and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv', 'paid_claimed_at', 'paid_method', 'paid_claim_rejected_at', 'paid_note', 'first_name', 'last_name'))
           or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note', 'theme', 'apple_pay_phone', 'pay_message', 'zelle_qr_at', 'ready_at')))`,
   );
   const [{ g }] = await db.q<{ g: boolean }>(
     `select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'gifts' and column_name = 'kind') as g`,
   );
   const [{ hasIssues }] = await db.q<{ hasIssues: boolean }>(`select to_regclass('public.issues') is not null as "hasIssues"`);
-    if (n < 17 || !g || !hasIssues) {
+    if (n < 19 || !g || !hasIssues) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table guests add column if not exists paid_claimed_at timestamptz`);
     await db.q(`alter table guests add column if not exists paid_method text`);
     await db.q(`alter table guests add column if not exists paid_claim_rejected_at timestamptz`);
     await db.q(`alter table guests add column if not exists paid_note text`);
+    await db.q(`alter table guests add column if not exists first_name text`);
+    await db.q(`alter table guests add column if not exists last_name text`);
     await db.q(`alter table events add column if not exists reveal_at timestamptz`);
     await db.q(`alter table events add column if not exists couple_cut_pct numeric not null default 0`);
     await db.q(`alter table events add column if not exists gifts_on boolean not null default false`);
@@ -389,6 +391,29 @@ export function createApp(
   });
 
   // ---------------- guest auth
+  /**
+   * Public names: "First L" unless two guests would share it, then their full names.
+   * Guests from before first/last names keep the name they joined with.
+   */
+  async function refreshPublicNames(db: Db, eventId: string) {
+    await db.q(
+      `with base as (
+         select id, first_name, last_name,
+                case when first_name is null or last_name is null then name
+                     else first_name || ' ' || upper(left(last_name, 1)) end as short
+           from guests where event_id = $1),
+       dup as (select lower(short) as k, count(*) as n from base group by 1),
+       want as (
+         select b.id, case when b.first_name is null or b.last_name is null then null
+                           when d.n > 1 then b.first_name || ' ' || b.last_name
+                           else b.short end as name
+           from base b join dup d on d.k = lower(b.short))
+       update guests g set name = w.name
+         from want w where g.id = w.id and w.name is not null and g.name is distinct from w.name`,
+      [eventId],
+    );
+  }
+
   async function currentGuest(c: C) {
     const token = c.req.header('x-guest-token') || getCookie(c, GUEST_COOKIE);
     if (!token || token.length > 200) return null;
@@ -478,15 +503,16 @@ export function createApp(
     const db = c.var.db;
     const e = c.var.event;
     const b = await body(c);
-    const name = normalizeName(b.name);
-    if (!name) return c.json({ error: 'invalid_name' }, 400);
+    const full = splitFullName(b);
+    if (!full) return c.json({ error: 'need_first_and_last_name' }, 400);
+    const fullName = fullNameOf(full);
     // Generous: a whole venue may share one IP address.
     if (await rateLimited(db, `join:${ip(c)}`, 300, 600)) return c.json({ error: 'slow_down' }, 429);
 
     let [g] = await db.q<{ id: string; name: string; pin_hash: string | null }>(
-      `select id, name, pin_hash from guests where event_id = $1 and name_key = $2`, [e.id, nameKey(name)],
+      `select id, name, pin_hash from guests where event_id = $1 and name_key = $2`, [e.id, nameKey(fullName)],
     );
-    if (g && !b.resume) return c.json({ exists: true, name: g.name, has_pin: Boolean(g.pin_hash) });
+    if (g && !b.resume) return c.json({ exists: true, name: g.name, first_name: full.first, last_name: full.last, has_pin: Boolean(g.pin_hash) });
 
     if (g) {
       // Signing back in on another phone: the PIN proves it's really them.
@@ -506,13 +532,15 @@ export function createApp(
     } else {
       if (!validPin(b.pin)) return c.json({ error: 'pin_required' }, 400);
       const ins = await db.q<{ id: string; name: string }>(
-        `insert into guests (event_id, name, name_key) values ($1, $2, $3)
+        `insert into guests (event_id, name, name_key, first_name, last_name) values ($1, $2, $3, $4, $5)
          on conflict (event_id, name_key) do nothing returning id, name`,
-        [e.id, name, nameKey(name)],
+        [e.id, shortName(full.first, full.last), nameKey(fullName), full.last ? full.first : null, full.last || null],
       );
-      if (!ins[0]) return c.json({ exists: true, name, has_pin: true });
+      if (!ins[0]) return c.json({ exists: true, name: fullName, first_name: full.first, last_name: full.last, has_pin: true });
       await db.q(`update guests set pin_hash = $2 where id = $1`, [ins[0].id, await pinHash(c.env, ins[0].id, b.pin)]);
-      g = { ...ins[0], pin_hash: 'set' };
+      await refreshPublicNames(db, e.id);
+      const [now] = await db.q<{ name: string }>(`select name from guests where id = $1`, [ins[0].id]);
+      g = { ...ins[0], name: now.name, pin_hash: 'set' };
     }
     const token = randomToken();
     await db.q(`insert into guest_sessions (token_hash, guest_id) values ($1, $2)`, [await sha256(token), g.id]);
@@ -526,7 +554,9 @@ export function createApp(
   app.get('/api/me', async (c) => {
     const g = await currentGuest(c);
     if (!g) return c.json({ error: 'not_joined' }, 401);
-    return c.json({ guest: { ...g, ...(await payStatus(c.var.db, g.id)) } });
+    const [n] = await c.var.db.q<{ full_name: string }>(
+      `select coalesce(first_name || ' ' || last_name, name) as full_name from guests where id = $1`, [g.id]);
+    return c.json({ guest: { ...g, full_name: n?.full_name ?? g.name, ...(await payStatus(c.var.db, g.id)) } });
   });
 
   async function payStatus(db: Db, guestId: string) {
@@ -1123,6 +1153,7 @@ export function createApp(
     const rows = await db.q(
       `select g.id, g.name, g.paid, g.paid_at, g.joined_at, g.hidden_on_tv, (g.pin_hash is not null) as has_pin,
               g.paid_claimed_at, g.paid_method, g.paid_note,
+              coalesce(g.first_name || ' ' || g.last_name, g.name) as full_name,
               (select count(*)::int from picks p join questions q on q.id = p.question_id
                 where p.guest_id = g.id and q.status not in ('draft','void')) as answered,
               exists (select 1 from picks p where p.guest_id = g.id and p.question_id = $2) as has_tiebreaker
@@ -1172,13 +1203,17 @@ export function createApp(
       await db.q(`delete from rate_hits where key = $1`, [`pin-fail:${id}`]);
       await audit(db, c.var.event.id, 'guest_pin_reset', { id, name: g.name });
     }
-    if (b.name !== undefined) {
-      const name = normalizeName(b.name);
-      if (!name) return c.json({ error: 'invalid_name' }, 400);
-      const [clash] = await db.q(`select id from guests where event_id = $1 and name_key = $2 and id <> $3`, [c.var.event.id, nameKey(name), id]);
+    if (b.name !== undefined || b.first_name !== undefined) {
+      // Admin fixes a name: "First Last" (the last word is the last name).
+      const full = splitFullName(b);
+      if (!full) return c.json({ error: 'need_first_and_last_name' }, 400);
+      const fullName = fullNameOf(full);
+      const [clash] = await db.q(`select id from guests where event_id = $1 and name_key = $2 and id <> $3`, [c.var.event.id, nameKey(fullName), id]);
       if (clash) return c.json({ error: 'name_taken' }, 409);
-      await db.q(`update guests set name = $2, name_key = $3 where id = $1`, [id, name, nameKey(name)]);
-      await audit(db, c.var.event.id, 'guest_rename', { id, from: g.name, to: name });
+      await db.q(`update guests set name = $2, name_key = $3, first_name = $4, last_name = $5 where id = $1`,
+        [id, shortName(full.first, full.last), nameKey(fullName), full.last ? full.first : null, full.last || null]);
+      await refreshPublicNames(db, c.var.event.id);
+      await audit(db, c.var.event.id, 'guest_rename', { id, from: g.name, to: fullName });
     }
     clearBoardCache();
     return c.json({ ok: true });
@@ -1191,6 +1226,7 @@ export function createApp(
     const [g] = await db.q(`delete from guests where id = $1 and event_id = $2 returning name`, [id, c.var.event.id]);
     if (!g) return c.json({ error: 'not_found' }, 404);
     await audit(db, c.var.event.id, 'guest_remove', { id, name: g.name });
+    await refreshPublicNames(db, c.var.event.id); // someone may get their short name back
     clearBoardCache();
     return c.json({ ok: true });
   });

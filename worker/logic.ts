@@ -146,6 +146,35 @@ export function normalizeName(raw: unknown): string | null {
   return n;
 }
 
+/** "  mary   ann " -> "Mary ann"-style cleanup: trims, collapses spaces, capitalises the first letter. */
+function cleanPart(raw: unknown, max: number) {
+  if (typeof raw !== 'string') return null;
+  const n = raw.replace(/\s+/g, ' ').trim();
+  if (n.length < 1 || n.length > max) return null;
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+
+/**
+ * First + last name from the join form. Older clients send one `name`: the last word becomes the last name.
+ * Returns null if either part is missing.
+ */
+export function splitFullName(b: { first_name?: unknown; last_name?: unknown; name?: unknown }) {
+  if (b.first_name !== undefined || b.last_name !== undefined) {
+    const first = cleanPart(b.first_name, 30);
+    const last = cleanPart(b.last_name, 30);
+    return first && last ? { first, last } : null;
+  }
+  const n = normalizeName(b.name);
+  if (!n) return null;
+  const i = n.lastIndexOf(' ');
+  if (i < 1) return { first: n, last: '' }; // older single-name sign-ups: kept exactly as typed
+  return { first: cleanPart(n.slice(0, i), 30)!, last: cleanPart(n.slice(i + 1), 30)! };
+}
+
+/** Public name: first name + last initial ("Tyler B"). */
+export const shortName = (first: string, last: string) => (last ? `${first} ${last.charAt(0).toUpperCase()}` : first);
+export const fullNameOf = (p: { first: string; last: string }) => (p.last ? `${p.first} ${p.last}` : p.first);
+
 export function nameKey(name: string) {
   return name.toLowerCase();
 }
