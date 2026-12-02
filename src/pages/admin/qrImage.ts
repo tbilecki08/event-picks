@@ -131,27 +131,33 @@ export async function drawSignImage(o: SignImageOpts): Promise<HTMLCanvasElement
     },
   });
 
-  const plain = (text: string, size: number, color: string, gap: number, weight = 400) =>
-    textBlock(wrap(ctx, text, `${weight} ${size}px ${SANS}`, maxW).map((t) => [{ text: t, font: `${weight} ${size}px ${SANS}`, color }]), size, gap);
-  plain('Scan, type your name, and call the night.', f, C.ink, 0.6 * f);
-  if (o.line2) plain(o.line2, 0.8 * f, C.ink, 0.3 * f);
-  ctx.globalAlpha = 1;
+  // "Or visit: address" right under the QR code
   const urlText = o.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
   blocks.push({
-    h: 0.75 * f * 1.25, gap: 0.5 * f,
+    h: 0.75 * f * 1.25, gap: 0.45 * f,
     draw: (top) => {
       const label: Seg = { text: 'Or visit: ', font: `400 ${0.75 * f}px ${SANS}`, color: C.ink };
       const addr: Seg = { text: urlText, font: `700 ${0.75 * f}px ${SANS}`, color: C.ink };
-      // label a little lighter, address in bold
       const w = segWidth(ctx, [label, addr]);
       ctx.globalAlpha = 0.7; drawSegs(ctx, [label], cx - w / 2 + segWidth(ctx, [label]) / 2, top + 0.75 * f);
       ctx.globalAlpha = 1; drawSegs(ctx, [addr], cx + w / 2 - segWidth(ctx, [addr]) / 2, top + 0.75 * f);
     },
   });
 
-  const total = blocks.reduce((t, b, i) => t + b.h + (i ? b.gap : 0), 0);
-  let y = (H - total) / 2;
-  blocks.forEach((b, i) => { if (i) y += b.gap; b.draw(y); y += b.h; });
+  // Bottom group: instructions and payment details, sitting near the bottom of the sign.
+  const top = blocks.splice(0);
+  const plain = (text: string, size: number, color: string, gap: number, weight = 400) =>
+    textBlock(wrap(ctx, text, `${weight} ${size}px ${SANS}`, maxW).map((t) => [{ text: t, font: `${weight} ${size}px ${SANS}`, color }]), size, gap);
+  plain('Scan, type your name, and call the night.', f, C.ink, 0);
+  if (o.line2) plain(o.line2, 0.8 * f, C.ink, 0.3 * f);
+  const bottom = blocks.splice(0);
+
+  const pad = lineIn + 0.9 * f;
+  const height = (bs: Block[]) => bs.reduce((t, b, i) => t + b.h + (i ? b.gap : 0), 0);
+  let y = pad;
+  top.forEach((b, i) => { if (i) y += b.gap; b.draw(y); y += b.h; });
+  y = H - pad - height(bottom);
+  bottom.forEach((b, i) => { if (i) y += b.gap; b.draw(y); y += b.h; });
   return cv;
 }
 

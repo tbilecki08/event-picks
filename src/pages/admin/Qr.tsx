@@ -60,21 +60,25 @@ export default function Qr() {
     <div key={k} className="qr-cut absolute" style={{ left: `${spot.x}in`, top: `${spot.y}in`, width: `${spot.rot ? L.h : L.w}in`, height: `${spot.rot ? L.w : L.h}in` }}>
     <div className="absolute flex items-center justify-center" style={{ width: `${L.w}in`, height: `${L.h}in`,
       left: 0, top: 0, transformOrigin: 'top left', transform: spot.rot ? `translateY(${L.w}in) rotate(-90deg)` : undefined }}>
-      <div className="flex flex-col items-center justify-center text-center"
+      <div className="flex flex-col items-center justify-between text-center"
         style={{ width: `calc(${L.w}in - .3in)`, height: `calc(${L.h}in - .3in)`, fontSize: `${L.font}pt`, padding: '.9em',
           background: C.bg, color: C.ink,
           outline: `${bw ? 1 : 1.5}px solid ${C.line}`, outlineOffset: '-.55em', border: `${bw ? (L.w >= 8 ? 4 : 3) : (L.w >= 8 ? 10 : 6)}px solid ${C.frame}`,
           printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
+        <div className="flex flex-col items-center">
         <div className="uppercase" style={{ color: C.accent, fontSize: '.7em', letterSpacing: '.4em' }}>The House of</div>
         <div className="font-display font-black leading-tight" style={{ fontSize: '2.2em', marginTop: '.15em' }}>
           {first} {second && <><span className="italic" style={{ color: C.amp }}>&amp;</span> {second}</>}
         </div>
         <div className="font-display font-bold" style={{ fontSize: '1.5em', marginTop: '.3em' }}>Make Your Picks</div>
-        <div style={{ width: `${L.qr}in`, height: `${L.qr}in`, margin: '.6em 0' }} dangerouslySetInnerHTML={{ __html: svg }} />
+        <div style={{ width: `${L.qr}in`, height: `${L.qr}in`, marginTop: '.6em' }} dangerouslySetInnerHTML={{ __html: svg }} />
+        <div className="whitespace-nowrap" style={{ fontSize: '.75em', marginTop: '.45em' }}>
+          <span className="opacity-70">Or visit: </span><b>{url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</b>
+        </div>
+        </div>
+        <div className="flex flex-col items-center">
         <div>Scan, type your name, and call the night.</div>
         {!event.fun_only && event.payment_note && <div style={{ fontSize: '.8em', marginTop: '.3em' }}>{event.payment_note}</div>}
-        <div className="whitespace-nowrap" style={{ fontSize: '.75em', marginTop: '.5em' }}>
-          <span className="opacity-70">Or visit: </span><b>{url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</b>
         </div>
       </div>
     </div>
