@@ -721,6 +721,13 @@ describe('playing for fun next to buy-in players', () => {
     expect((await req('/api/me', { token: fun.token })).data.guest.for_fun).toBe(false);
     expect((await req('/api/me/mode', { token: fun.token, json: { for_fun: true } })).data.for_fun).toBe(true);
     expect((await req('/api/me', { token: fun.token })).data.guest.paid_claimed_at).toBeNull();
+    // admin marks the for-fun player paid by accident, then undoes it: they go back to "for fun"
+    const franId = (await req('/api/admin/guests', { admin: true })).data.guests.find((g: any) => g.full_name === 'Fun Fran').id;
+    await req(`/api/admin/guests/${franId}`, { method: 'PUT', admin: true, json: { paid: true } });
+    expect((await req('/api/board')).data.leaderboard.find((r: any) => r.name === 'Fun F')).toMatchObject({ for_fun: false, eligible: true });
+    await req(`/api/admin/guests/${franId}`, { method: 'PUT', admin: true, json: { paid: false } });
+    expect((await req('/api/board')).data.leaderboard.find((r: any) => r.name === 'Fun F')).toMatchObject({ for_fun: true, eligible: false });
+    expect((await req('/api/admin/guests', { admin: true })).data.guests.find((g: any) => g.id === franId).for_fun).toBe(true);
     // once picks are closed, a for-fun player can't buy in (results are already coming in)
     const late = (await req('/api/join', { json: { first_name: 'Late', last_name: 'Lou', pin: '3333', for_fun: true } })).data;
     await req('/api/admin/lock-all', { admin: true, json: {} });

@@ -276,7 +276,8 @@ async function buildBoard(db: Db, e: EventRow) {
     ),
     db.q<{ id: string }>(`select id from guests where event_id = $1 and hidden_on_tv`, [e.id]),
   ]);
-  const funRows = await db.q<{ id: string }>(`select id from guests where event_id = $1 and for_fun`, [e.id]);
+  // A for-fun guest the admin marks paid counts as a buy-in player; un-marking puts them back to "for fun".
+  const funRows = await db.q<{ id: string }>(`select id from guests where event_id = $1 and for_fun and not paid`, [e.id]);
   const forFun = new Set(funRows.map((r) => r.id));
   if (!e.fun_only) for (const r of rows) r.for_fun = forFun.has(r.guest_id);
   const fundGifts = await giftTotals(db, e.id);
@@ -1252,7 +1253,7 @@ export function createApp(
       // Confirming clears any "not received" flag; un-marking also clears the guest's claim so they can claim again.
       await db.q(
         `update guests set paid = $2, paid_at = case when $2 then now() else null end,
-                paid_claim_rejected_at = null, for_fun = case when $2 then false else for_fun end,
+                paid_claim_rejected_at = null,
                 paid_claimed_at = case when $2 then paid_claimed_at else null end
           where id = $1`,
         [id, b.paid],
