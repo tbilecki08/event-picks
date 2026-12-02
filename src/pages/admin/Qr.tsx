@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { cx, money } from '../../lib';
 import { Btn } from '../../ui';
 import { useAdmin } from './Admin';
+import { drawSignImage, downloadCanvas } from './qrImage';
 
 /**
  * Printable QR signs on US Letter, at real size, cut to standard frame sizes:
@@ -36,6 +37,18 @@ export default function Qr() {
   }, [url]);
   const [first, second] = event.couple_names.split(/\s*&\s*/);
   const L = LAYOUTS[layout];
+  const [saving, setSaving] = useState(false);
+  async function saveImage() {
+    setSaving(true);
+    try {
+      const cv = await drawSignImage({
+        wIn: L.w, hIn: L.h, fontPt: L.font, qrIn: L.qr, first, second, url, bw,
+        line1: event.fun_only ? `Free to play · Prize: ${prize}` : `Long shots pay big · Buy-in ${money(event.buy_in_cents)}`,
+        line2: !event.fun_only && event.payment_note ? event.payment_note : undefined,
+      });
+      await downloadCanvas(cv, `qr-sign-${layout}${bw ? '-bw' : ''}.jpg`);
+    } finally { setSaving(false); }
+  }
   const prize = event.prize_note?.trim() || 'Bragging rights';
 
   const card = (spot: Spot, k: number) => (
@@ -72,7 +85,10 @@ export default function Qr() {
             <h1 className="font-display text-2xl font-bold text-gold">QR signs</h1>
             <p className="text-xs text-muted">Points to {url}</p>
           </div>
-          <Btn onClick={() => window.print()}>Print</Btn>
+          <div className="flex flex-col gap-2 items-end">
+            <Btn onClick={() => window.print()}>Print</Btn>
+            <Btn variant="ghost" disabled={saving} onClick={saveImage}>{saving ? 'Saving…' : 'Save as image'}</Btn>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {(Object.keys(LAYOUTS) as Layout[]).map((k) => (
@@ -90,7 +106,7 @@ export default function Qr() {
             </button>
           ))}
         </div>
-        <p className="text-xs text-muted">{L.note} In the print dialog choose Letter{L.landscape ? ' (landscape)' : ''}, scale 100% (not “Fit to page”), and {bw ? 'set Color to Black & white if your printer asks' : 'turn on background graphics'}.</p>
+        <p className="text-xs text-muted">{L.note} <b>Save as image</b> downloads one {L.w} × {L.h} in sign as a 300 dpi JPG for photo-print sites (order it at {L.w} × {L.h}). To print at home, use Print: in the print dialog choose Letter{L.landscape ? ' (landscape)' : ''}, scale 100% (not “Fit to page”), and {bw ? 'set Color to Black & white if your printer asks' : 'turn on background graphics'}.</p>
       </div>
       <style>{`
         @media print {
