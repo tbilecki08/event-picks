@@ -7,7 +7,7 @@ import QRCode from 'qrcode';
 export interface SignImageOpts {
   wIn: number; hIn: number; fontPt: number; qrIn: number;
   first: string; second?: string;
-  url: string; line1: string; line2?: string;
+  url: string; line2?: string;
   bw: boolean;
 }
 
@@ -87,7 +87,7 @@ export async function drawSignImage(o: SignImageOpts): Promise<HTMLCanvasElement
   ctx.strokeStyle = C.line; ctx.lineWidth = (o.bw ? 1 : 1.5) * (DPI / 96);
   ctx.strokeRect(lineIn, lineIn, W - 2 * lineIn, H - 2 * lineIn);
 
-  const maxW = W - 2 * (lineIn + 0.6 * f);
+  const maxW = W - 2 * (lineIn + 0.35 * f);
   const cx = W / 2;
 
   // Build the stack top to bottom, then centre it vertically.
@@ -134,13 +134,19 @@ export async function drawSignImage(o: SignImageOpts): Promise<HTMLCanvasElement
   const plain = (text: string, size: number, color: string, gap: number, weight = 400) =>
     textBlock(wrap(ctx, text, `${weight} ${size}px ${SANS}`, maxW).map((t) => [{ text: t, font: `${weight} ${size}px ${SANS}`, color }]), size, gap);
   plain('Scan, type your name, and call the night.', f, C.ink, 0.6 * f);
-  plain(o.line1, 0.85 * f, C.accent, 0.25 * f);
-  if (o.line2) plain(o.line2, 0.8 * f, C.ink, 0.15 * f);
+  if (o.line2) plain(o.line2, 0.8 * f, C.ink, 0.3 * f);
   ctx.globalAlpha = 1;
   const urlText = o.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
   blocks.push({
     h: 0.75 * f * 1.25, gap: 0.5 * f,
-    draw: (top) => { ctx.globalAlpha = 0.7; drawSegs(ctx, [{ text: urlText, font: `400 ${0.75 * f}px ${SANS}`, color: C.ink }], cx, top + 0.75 * f); ctx.globalAlpha = 1; },
+    draw: (top) => {
+      const label: Seg = { text: 'Or visit: ', font: `400 ${0.75 * f}px ${SANS}`, color: C.ink };
+      const addr: Seg = { text: urlText, font: `700 ${0.75 * f}px ${SANS}`, color: C.ink };
+      // label a little lighter, address in bold
+      const w = segWidth(ctx, [label, addr]);
+      ctx.globalAlpha = 0.7; drawSegs(ctx, [label], cx - w / 2 + segWidth(ctx, [label]) / 2, top + 0.75 * f);
+      ctx.globalAlpha = 1; drawSegs(ctx, [addr], cx + w / 2 - segWidth(ctx, [addr]) / 2, top + 0.75 * f);
+    },
   });
 
   const total = blocks.reduce((t, b, i) => t + b.h + (i ? b.gap : 0), 0);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { cx, money } from '../../lib';
+import { cx } from '../../lib';
 import { Btn } from '../../ui';
 import { useAdmin } from './Admin';
 import { drawSignImage, downloadCanvas } from './qrImage';
@@ -50,13 +50,11 @@ export default function Qr() {
     try {
       const cv = await drawSignImage({
         wIn: L.w, hIn: L.h, fontPt: L.font, qrIn: L.qr, first, second, url, bw,
-        line1: event.fun_only ? `Free to play · Prize: ${prize}` : `Long shots pay big · Buy-in ${money(event.buy_in_cents)}`,
         line2: !event.fun_only && event.payment_note ? event.payment_note : undefined,
       });
       await downloadCanvas(cv, `qr-sign-${layout}${bw ? '-bw' : ''}.jpg`);
     } finally { setSaving(false); }
   }
-  const prize = event.prize_note?.trim() || 'Bragging rights';
 
   const card = (spot: Spot, k: number) => (
     <div key={k} className="qr-cut absolute" style={{ left: `${spot.x}in`, top: `${spot.y}in`, width: `${spot.rot ? L.h : L.w}in`, height: `${spot.rot ? L.w : L.h}in` }}>
@@ -74,11 +72,10 @@ export default function Qr() {
         <div className="font-display font-bold" style={{ fontSize: '1.5em', marginTop: '.3em' }}>Make Your Picks</div>
         <div style={{ width: `${L.qr}in`, height: `${L.qr}in`, margin: '.6em 0' }} dangerouslySetInnerHTML={{ __html: svg }} />
         <div>Scan, type your name, and call the night.</div>
-        <div style={{ color: C.accent, fontSize: '.85em', marginTop: '.25em' }}>
-          {event.fun_only ? <>Free to play · Prize: {prize}</> : <>Long shots pay big · Buy-in {money(event.buy_in_cents)}</>}
+        {!event.fun_only && event.payment_note && <div style={{ fontSize: '.8em', marginTop: '.3em' }}>{event.payment_note}</div>}
+        <div className="whitespace-nowrap" style={{ fontSize: '.75em', marginTop: '.5em' }}>
+          <span className="opacity-70">Or visit: </span><b>{url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</b>
         </div>
-        {!event.fun_only && event.payment_note && <div style={{ fontSize: '.8em', marginTop: '.15em' }}>{event.payment_note}</div>}
-        <div className="opacity-70 whitespace-nowrap" style={{ fontSize: '.75em', marginTop: '.5em' }}>{url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</div>
       </div>
     </div>
     </div>
