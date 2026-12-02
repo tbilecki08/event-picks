@@ -4,7 +4,7 @@ import { Btn, Loading } from '../../ui';
 import { errText, useAdmin } from './Admin';
 import { ConfirmBtn } from './Queue';
 
-interface G { id: string; name: string; full_name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null }
+interface G { id: string; name: string; full_name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; for_fun: boolean }
 
 export default function Guests() {
   const { event } = useAdmin();
@@ -20,6 +20,7 @@ export default function Guests() {
 
   const paid = data.guests.filter((g) => g.paid).length;
   const awaiting = fun ? [] : data.guests.filter((g) => !g.paid && g.paid_claimed_at);
+  const forFun = fun ? 0 : data.guests.filter((g) => !g.paid && !g.paid_claimed_at && g.for_fun).length;
   const shown = data.guests.filter((g) => `${g.full_name} ${g.name}`.toLowerCase().includes(filter.toLowerCase()));
 
   async function togglePaid(g: G) {
@@ -52,10 +53,11 @@ export default function Guests() {
         <div className="grid grid-cols-4 gap-2 text-center">
           <Stat label="Paid" value={`${paid}`} />
           <Stat label="To check" value={`${awaiting.length}`} />
-          <Stat label="Unpaid" value={`${data.guests.length - paid - awaiting.length}`} />
+          <Stat label="Unpaid" value={`${data.guests.length - paid - awaiting.length - forFun}`} />
           <Stat label="Pot" value={money(paid * data.buy_in_cents)} />
         </div>
       )}
+      {!fun && forFun > 0 && <p className="text-xs text-muted text-center -mt-2">🎈 {forFun} playing just for fun (free, can’t win money). Not counted as unpaid.</p>}
       {awaiting.length > 0 && (
         <section className="rounded-md border-2 border-gold/60 bg-oxblood/30 p-3 space-y-2">
           <h2 className="font-display text-lg font-bold text-gold">Says they paid · to check ({awaiting.length})</h2>
@@ -97,8 +99,9 @@ export default function Guests() {
           <li key={g.id} className="rounded-md bg-ink-2 border border-ivory/10 p-2">
             <div className="flex items-center gap-2">
               {!fun && <button onClick={() => (g.paid ? setUnpay(g) : togglePaid(g))}
-                className={cx('min-h-12 w-20 rounded-md font-bold text-sm border-2 leading-tight', g.paid ? 'bg-gold text-ink border-gold' : g.paid_claimed_at ? 'border-gold text-gold border-dashed' : 'border-ivory/30 text-muted')}>
-                {g.paid ? '✓ Paid' : g.paid_claimed_at ? 'To check' : 'Unpaid'}
+                className={cx('min-h-12 w-20 rounded-md font-bold text-sm border-2 leading-tight', g.paid ? 'bg-gold text-ink border-gold' : g.paid_claimed_at ? 'border-gold text-gold border-dashed' : g.for_fun ? 'border-ivory/15 text-muted/80' : 'border-ivory/30 text-muted')}
+                title={g.for_fun && !g.paid ? 'Playing for fun. Tap to mark paid if they bought in after all.' : undefined}>
+                {g.paid ? '✓ Paid' : g.paid_claimed_at ? 'To check' : g.for_fun ? '🎈 Fun' : 'Unpaid'}
               </button>}
               <button className="flex-1 text-left" onClick={() => { setRenaming(renaming === g.id ? null : g.id); setNewName(g.full_name); }}>
                 <div className="font-semibold">

@@ -61,9 +61,12 @@ export default function How() {
               Playing for the prize costs <b className="text-gold">{money(e.buy_in_cents)}</b>
               {e.payment_note ? <>, paid to <b>{e.payment_note}</b></> : null}. You pay that outside the app. <b>Put your first and last name in the Zelle memo</b>, so a helper can find you and tick you off as paid once it arrives.
             </p>
+            {e.allow_fun_play && (
+              <p><b>Not buying in?</b> Choose <b>“Just for fun”</b> when you sign up. It’s free, you make picks and show on the leaderboard (with a 🎈),
+                but <b>you can’t win any money</b>. You can switch to buying in later, before picks lock.</p>
+            )}
             {e.prize_paid_only && (
-              <p>To win money you need to be marked as paid and have joined before picks lock. Anyone can still play just for fun,
-                and you'll show on the leaderboard either way.</p>
+              <p>To win money you need to have bought in, be marked as paid, and have joined before picks lock.{!e.allow_fun_play && <> Anyone can still play along, and you'll show on the leaderboard either way.</>}</p>
             )}
             <p>The most you can ever spend is the buy-in. There's nothing else to pay and no way to owe money.</p>
           </>
@@ -117,6 +120,9 @@ export default function How() {
 
       <Section n={5} title="Winning and ties">
         <p>The person with the most points at the end of the night wins.</p>
+        {!e.fun_only && e.buy_in_cents > 0 && (
+          <p>Only buy-in players can win money. If someone playing just for fun (or who hasn't been marked paid) finishes on top, they get the glory, and the money goes to the highest-placed buy-in player.</p>
+        )}
         <p>If two or more people tie, the <b>ceremony-length guess</b> decides it: whoever is closest to the real number of minutes <b>without going over</b> wins. If everyone guessed over, the closest guess wins. If it's still a tie, whoever entered their guess first wins.</p>
       </Section>
 

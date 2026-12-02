@@ -539,7 +539,7 @@ describe('payment options', () => {
 
   it('adds the payment columns to an older database automatically', async () => {
     await resetDb();
-    await pg.exec(`drop table issues; drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at; alter table guests drop column paid_claimed_at, drop column paid_method, drop column paid_claim_rejected_at, drop column paid_note;`);
+    await pg.exec(`drop table issues; drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at; alter table guests drop column paid_claimed_at, drop column paid_method, drop column paid_claim_rejected_at, drop column paid_note, drop column for_fun; alter table events drop column allow_fun_play;`);
     (await import('../worker/app')).resetSchemaCheck();
     const ev = (await req('/api/event')).data.event;
     expect(ev.apple_pay_phone).toBe('');
@@ -690,6 +690,44 @@ describe('changing a question type', () => {
     expect((await req(`/api/admin/questions/${tb}`, { method: 'PUT', admin: true, json: { type: 'yes_no' } })).data.error).toBe('tiebreaker_must_stay_number');
     await req(`/api/admin/questions/${q.id}/lock`, { admin: true, json: {} });
     expect((await put({ type: 'yes_no' })).data.error).toBe('type_locked');
+  });
+});
+
+describe('playing for fun next to buy-in players', () => {
+  it('for-fun players rank on the board but never win money', async () => {
+    await resetDb();
+    adminCookie = (await req('/api/admin/login', { json: { passcode: 'letmein' } })).headers.get('set-cookie')!.split(';')[0];
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { prize_paid_only: false } }); // even then, for-fun never wins
+    const fun = (await req('/api/join', { json: { first_name: 'Fun', last_name: 'Fran', pin: '1111', for_fun: true } })).data;
+    const paid = (await req('/api/join', { json: { first_name: 'Paid', last_name: 'Pat', pin: '2222' } })).data;
+    expect((await req('/api/me', { token: fun.token })).data.guest.for_fun).toBe(true);
+    const gid = (await req('/api/admin/guests', { admin: true })).data.guests.find((g: any) => g.full_name === 'Paid Pat').id;
+    await req(`/api/admin/guests/${gid}`, { method: 'PUT', admin: true, json: { paid: true } });
+    // Fun Fran gets the answer right, Paid Pat doesn't
+    const [q] = await questions(fun.token);
+    await req(`/api/picks/${q.id}`, { method: 'PUT', token: fun.token, json: { option_id: q.options[0].id } });
+    await req(`/api/picks/${q.id}`, { method: 'PUT', token: paid.token, json: { option_id: q.options[1].id } });
+    await req(`/api/admin/questions/${q.id}/lock`, { admin: true, json: {} });
+    await req(`/api/admin/questions/${q.id}/resolve`, { admin: true, json: { option_id: q.options[0].id } });
+    const board = (await req('/api/board')).data;
+    const fran = board.leaderboard.find((r: any) => r.name === 'Fun F');
+    expect(fran.rank).toBe(1);
+    expect(fran.for_fun).toBe(true);
+    expect(fran.eligible).toBe(false);
+    expect(board.payout.winners.map((w: any) => w.guest_id)).toEqual([gid]); // money goes to the best buy-in player
+    // switching: paid guests can't switch to fun; claiming payment switches back to buy-in
+    expect((await req('/api/me/mode', { token: paid.token, json: { for_fun: true } })).status).toBe(409);
+    await req('/api/me/paid-claim', { token: fun.token, json: { method: 'zelle' } });
+    expect((await req('/api/me', { token: fun.token })).data.guest.for_fun).toBe(false);
+    expect((await req('/api/me/mode', { token: fun.token, json: { for_fun: true } })).data.for_fun).toBe(true);
+    expect((await req('/api/me', { token: fun.token })).data.guest.paid_claimed_at).toBeNull();
+    // once picks are closed, a for-fun player can't buy in (results are already coming in)
+    const late = (await req('/api/join', { json: { first_name: 'Late', last_name: 'Lou', pin: '3333', for_fun: true } })).data;
+    await req('/api/admin/lock-all', { admin: true, json: {} });
+    expect((await req('/api/me/mode', { token: late.token, json: { for_fun: false } })).data.error).toBe('picks_locked');
+    expect((await req('/api/me/paid-claim', { token: late.token, json: { method: 'zelle' } })).data.error).toBe('picks_locked');
+    await req('/api/admin/settings', { method: 'PUT', admin: true, json: { allow_fun_play: false } });
+    expect((await req('/api/me/mode', { token: paid.token, json: { for_fun: true } })).data.error).toBe('fun_play_off');
   });
 });
 

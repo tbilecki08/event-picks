@@ -10,6 +10,7 @@ export interface BoardRow {
   correct: number;
   tb_value: number | null;
   tb_at: string | Date | null;
+  for_fun?: boolean; // chose to play free, just for fun: never wins money
 }
 
 export interface RankedRow extends BoardRow {
@@ -41,6 +42,7 @@ export function compareRows(a: BoardRow, b: BoardRow, actual: number | null): nu
 }
 
 export function isEligible(r: BoardRow, prizePaidOnly: boolean, lockAt: string | Date | null) {
+  if (r.for_fun) return false;
   if (!prizePaidOnly) return true;
   if (!r.paid) return false;
   if (lockAt == null) return true;

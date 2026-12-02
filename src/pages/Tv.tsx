@@ -106,7 +106,7 @@ export default function Tv() {
                   <span className={`font-display font-black text-4xl w-36 shrink-0 ${i < 3 ? 'text-gold' : 'text-muted'}`}>
                     {started ? <Rank rank={r.rank} tied={r.tied} tagClass="text-sm" /> : <span className="text-muted/50">·</span>}
                   </span>
-                  <span className="flex-1 text-4xl font-semibold truncate">{r.name}</span>
+                  <span className="flex-1 text-4xl font-semibold truncate">{r.name}{r.for_fun && <span className="text-2xl text-muted font-normal"> 🎈</span>}</span>
                   {winners.get(r.guest_id) ? <span className="text-gold text-3xl font-bold">{money(winners.get(r.guest_id)!)}</span> : null}
                   <span className="text-muted text-2xl w-24 text-right">{r.correct}✓</span>
                   <span className="font-display font-black text-5xl w-40 text-right">{r.points}</span>

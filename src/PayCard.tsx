@@ -63,7 +63,7 @@ export function PayCard({ event, guestName }: { event: PublicEvent; guestName?: 
   );
 }
 
-export type PayState = { full_name?: string; paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null };
+export type PayState = { full_name?: string; for_fun?: boolean; paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null };
 const METHOD_LABEL: Record<string, string> = { zelle: 'Zelle', apple_cash: 'Apple Cash', other: 'another way' };
 
 /** Under the buy-in box: pay options, then "I've sent my buy-in" -> awaiting the admin's check -> paid. */
@@ -149,6 +149,12 @@ export function BuyInStatus({ event, guestName, data, setData }: {
             )}
             <button className="mt-1 text-xs text-muted underline min-h-8" onClick={() => { setChoosing(false); setOther(false); }}>Cancel</button>
           </div>
+        )}
+        {event.allow_fun_play && !choosing && (
+          <button disabled={busy} className="text-xs text-muted underline underline-offset-4 min-h-8"
+            onClick={async () => { setBusy(true); try { setData({ ...data!, ...(await api<PayState>('/api/me/mode', { json: { for_fun: true } })) }); } catch { /* stay */ } setBusy(false); }}>
+            Not buying in? Play just for fun instead (free, can’t win money)
+          </button>
         )}
       </div>
     </div>

@@ -1,6 +1,6 @@
 import { Link, NavLink } from 'react-router-dom';
 import { useState, type ReactNode } from 'react';
-import { cx, money } from './lib';
+import { api, cx, money } from './lib';
 import { BuyInStatus, PayCard, hasPayOptions, usePayState } from './PayCard';
 
 export interface PublicEvent {
@@ -19,6 +19,7 @@ export interface PublicEvent {
   prize_note: string;
   theme: string;
   apple_pay_phone: string;
+  allow_fun_play?: boolean;
   pay_message: string;
   zelle_qr_at: string | null;
   lock_at: string | null;
@@ -27,7 +28,7 @@ export interface PublicEvent {
 
 export interface LeaderRow {
   guest_id: string; name: string; points: number; correct: number;
-  rank: number; rank_label: string; tied: boolean; eligible: boolean; hidden?: boolean;
+  rank: number; rank_label: string; tied: boolean; eligible: boolean; hidden?: boolean; for_fun?: boolean;
 }
 
 export interface Board {
@@ -98,6 +99,7 @@ export const prizeLabel = (e: PublicEvent) => e.prize_note?.trim() || 'Bragging 
 export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent; pot: number; fund?: number; guestName?: string }) {
   const [showPay, setShowPay] = useState(false);
   const pay = usePayState(!!guestName && !event.fun_only);
+  const [modeErr, setModeErr] = useState('');
   const memoName = pay.data?.full_name || guestName; // full name, so the payment can always be matched
   if (event.fun_only) {
     return (
@@ -108,6 +110,35 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
           <div className="text-muted text-xs">Free to play. No buy-in, no money involved, just points and glory.</div>
           {fund != null && fund > 0 && <div className="text-gold text-xs mt-0.5">💍 Honeymoon fund so far: <b>{money(fund)}</b></div>}
         </div>
+      </div>
+    );
+  }
+  if (pay.data?.for_fun && !pay.data.paid) {
+    // Chose to play free: show that, plus a way to buy in after all.
+    return (
+      <div className="deco rounded-md bg-oxblood/40 px-4 py-3 text-sm">
+        <div className="flex items-center gap-3">
+          <Chip value="🎈" size={34} />
+          <div className="flex-1 leading-snug">
+            <div className="font-bold text-gold text-base">You're playing just for fun.</div>
+            <div className="text-xs text-muted">You're on the leaderboard, but you can't win money. Only guests who buy in can.</div>
+          </div>
+          <div className="text-right self-start">
+            <div className="text-[10px] uppercase tracking-widest text-muted">Pot</div>
+            <div className="font-display text-xl font-bold text-gold">{money(pot)}</div>
+          </div>
+        </div>
+        <div className="flex justify-center pt-3">
+          <button onClick={async () => {
+              setModeErr('');
+              try { pay.setData({ ...pay.data!, ...(await api('/api/me/mode', { json: { for_fun: false } })) }); }
+              catch { setModeErr('Picks are locked, so it’s too late to buy in. Enjoy the game!'); }
+            }}
+            className="min-h-11 px-5 rounded-md border-2 border-gold/60 text-gold font-bold text-sm">
+            Buy in ({money(event.buy_in_cents)}) to play for the pot
+          </button>
+        </div>
+        {modeErr && <p className="text-xs text-center text-muted pt-2">{modeErr}</p>}
       </div>
     );
   }

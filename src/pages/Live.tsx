@@ -76,6 +76,9 @@ export default function Live() {
 
       <section className="space-y-2">
         <h2 className="rule font-display text-lg font-bold tracking-widest uppercase">Standings</h2>
+        {!b.event.fun_only && b.leaderboard.some((r) => !r.eligible) && (
+          <p className="text-xs text-center text-muted">Only guests who bought in can win money. 🎈 = playing just for fun. If one of them finishes on top, the money goes to the highest-placed buy-in player.</p>
+        )}
         {b.payout.provisional && (
           <p className="text-xs text-center text-gold">Tied at the top: the ceremony-length tiebreaker decides it once it's in.</p>
         )}
@@ -147,9 +150,11 @@ function Row({ r, me, payout, started = true }: { r: LeaderRow; me?: boolean; pa
       <span className={cx('w-[4.25rem] shrink-0 font-display font-bold text-lg', r.rank <= 3 ? 'text-gold' : 'text-muted')}>
         {started ? <Rank rank={r.rank} tied={r.tied} /> : <span className="text-muted/50">·</span>}
       </span>
-      <span className="flex-1 font-semibold truncate">
-        {r.name}{me && <span className="text-gold text-xs font-normal"> (you)</span>}
-        {!r.eligible && <span className="text-muted text-[10px] font-normal" title="Not eligible for the pot"> · just for fun</span>}
+      <span className="flex-1 min-w-0 flex items-baseline gap-1">
+        <span className="font-semibold truncate">{r.name}</span>
+        {me && <span className="shrink-0 text-gold text-xs">(you)</span>}
+        {r.for_fun ? <span className="shrink-0 text-sm" title="Playing just for fun: can't win money">🎈</span>
+          : !r.eligible && <span className="shrink-0 text-muted text-[10px]" title="Not eligible for the pot">not in pot</span>}
       </span>
       {payout != null && payout > 0 && <span className="text-xs font-bold text-gold">{money(payout)}</span>}
       <span className="text-xs text-muted w-10 text-right">{r.correct}✓</span>

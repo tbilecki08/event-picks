@@ -26,6 +26,7 @@ create table if not exists events (
   apple_pay_phone text not null default '',  -- Apple Cash: guests get a text to this number
   pay_message text not null default '',      -- pre-filled text; {name} and {amount} are filled in
   zelle_qr_at timestamptz,                   -- when the Zelle QR image was uploaded (null = none)
+  allow_fun_play boolean not null default true, -- guests may play free, just for fun, next to buy-in players
   ready_at timestamptz,                      -- last time the admin tapped "Set event ready"
   lock_at timestamptz,
   tiebreaker_question_id uuid,
@@ -69,6 +70,7 @@ create table if not exists guests (
   pin_hash text,
   hidden_on_tv boolean not null default false,
   first_name text,                      -- as typed at sign-up
+  for_fun boolean not null default false, -- chose to play free, just for fun (never wins money)
   last_name text,                       -- public name is "First L" unless two would match, then the full name
   paid_claimed_at timestamptz,          -- guest tapped "I've sent my buy-in" (awaiting the admin's check)
   paid_method text,                     -- zelle | apple_cash | other

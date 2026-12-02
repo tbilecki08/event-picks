@@ -39,6 +39,7 @@ export interface EventRow {
   apple_pay_phone: string;
   pay_message: string;
   zelle_qr_at: string | Date | null;
+  allow_fun_play: boolean;
   lock_at: string | Date | null;
   tiebreaker_question_id: string | null;
   reveal_at?: string | Date | null;
@@ -142,14 +143,14 @@ async function ensureSchema(db: Db) {
   const [{ n }] = await db.q<{ n: number }>(
     `select count(*)::int as n from information_schema.columns
       where table_schema = 'public'
-        and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv', 'paid_claimed_at', 'paid_method', 'paid_claim_rejected_at', 'paid_note', 'first_name', 'last_name'))
-          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note', 'theme', 'apple_pay_phone', 'pay_message', 'zelle_qr_at', 'ready_at')))`,
+        and ((table_name = 'guests' and column_name in ('pin_hash', 'hidden_on_tv', 'paid_claimed_at', 'paid_method', 'paid_claim_rejected_at', 'paid_note', 'first_name', 'last_name', 'for_fun'))
+          or (table_name = 'events' and column_name in ('reveal_at', 'couple_cut_pct', 'gifts_on', 'fund_note', 'fun_only', 'prize_note', 'theme', 'apple_pay_phone', 'pay_message', 'zelle_qr_at', 'ready_at', 'allow_fun_play')))`,
   );
   const [{ g }] = await db.q<{ g: boolean }>(
     `select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'gifts' and column_name = 'kind') as g`,
   );
   const [{ hasIssues }] = await db.q<{ hasIssues: boolean }>(`select to_regclass('public.issues') is not null as "hasIssues"`);
-    if (n < 19 || !g || !hasIssues) {
+    if (n < 21 || !g || !hasIssues) {
     await db.q(`alter table guests add column if not exists pin_hash text`);
     await db.q(`alter table guests add column if not exists hidden_on_tv boolean not null default false`);
     await db.q(`alter table guests add column if not exists paid_claimed_at timestamptz`);
@@ -158,6 +159,8 @@ async function ensureSchema(db: Db) {
     await db.q(`alter table guests add column if not exists paid_note text`);
     await db.q(`alter table guests add column if not exists first_name text`);
     await db.q(`alter table guests add column if not exists last_name text`);
+    await db.q(`alter table guests add column if not exists for_fun boolean not null default false`);
+    await db.q(`alter table events add column if not exists allow_fun_play boolean not null default true`);
     await db.q(`alter table events add column if not exists reveal_at timestamptz`);
     await db.q(`alter table events add column if not exists couple_cut_pct numeric not null default 0`);
     await db.q(`alter table events add column if not exists gifts_on boolean not null default false`);
@@ -246,6 +249,7 @@ function publicEvent(e: EventRow) {
     prize_note: e.prize_note ?? '',
     theme: e.theme || 'speakeasy',
     apple_pay_phone: e.apple_pay_phone ?? '',
+    allow_fun_play: e.fun_only ? false : e.allow_fun_play !== false,
     pay_message: e.pay_message || DEFAULT_PAY_MESSAGE,
     zelle_qr_at: e.zelle_qr_at ?? null,
     lock_at: e.lock_at,
@@ -272,6 +276,9 @@ async function buildBoard(db: Db, e: EventRow) {
     ),
     db.q<{ id: string }>(`select id from guests where event_id = $1 and hidden_on_tv`, [e.id]),
   ]);
+  const funRows = await db.q<{ id: string }>(`select id from guests where event_id = $1 and for_fun`, [e.id]);
+  const forFun = new Set(funRows.map((r) => r.id));
+  if (!e.fun_only) for (const r of rows) r.for_fun = forFun.has(r.guest_id);
   const fundGifts = await giftTotals(db, e.id);
 
   const hidden = new Set(hiddenRows.map((h) => h.id));
@@ -333,6 +340,7 @@ async function buildBoard(db: Db, e: EventRow) {
     leaderboard: ranked.map((r) => ({
       guest_id: r.guest_id, name: publicName(r.guest_id, r.name), points: r.points, correct: r.correct,
       rank: r.rank, rank_label: r.rank_label, tied: r.tied, eligible: r.eligible, hidden: hidden.has(r.guest_id),
+      for_fun: Boolean(r.for_fun),
     })),
     feed,
     recent,
@@ -532,9 +540,10 @@ export function createApp(
     } else {
       if (!validPin(b.pin)) return c.json({ error: 'pin_required' }, 400);
       const ins = await db.q<{ id: string; name: string }>(
-        `insert into guests (event_id, name, name_key, first_name, last_name) values ($1, $2, $3, $4, $5)
+        `insert into guests (event_id, name, name_key, first_name, last_name, for_fun) values ($1, $2, $3, $4, $5, $6)
          on conflict (event_id, name_key) do nothing returning id, name`,
-        [e.id, shortName(full.first, full.last), nameKey(fullName), full.last ? full.first : null, full.last || null],
+        [e.id, shortName(full.first, full.last), nameKey(fullName), full.last ? full.first : null, full.last || null,
+         b.for_fun === true && !e.fun_only && e.allow_fun_play !== false],
       );
       if (!ins[0]) return c.json({ exists: true, name: fullName, first_name: full.first, last_name: full.last, has_pin: true });
       await db.q(`update guests set pin_hash = $2 where id = $1`, [ins[0].id, await pinHash(c.env, ins[0].id, b.pin)]);
@@ -560,8 +569,8 @@ export function createApp(
   });
 
   async function payStatus(db: Db, guestId: string) {
-    const [r] = await db.q<{ paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null }>(
-      `select paid, paid_claimed_at, paid_method, paid_note, paid_claim_rejected_at from guests where id = $1`, [guestId]);
+    const [r] = await db.q<{ paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null; for_fun: boolean }>(
+      `select paid, paid_claimed_at, paid_method, paid_note, paid_claim_rejected_at, for_fun from guests where id = $1`, [guestId]);
     return r;
   }
 
@@ -576,14 +585,50 @@ export function createApp(
     // "Other": the guest says how (e.g. "cash to Christie's mom") so the admin knows where to look.
     const note = method === 'other' ? String(b.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 100) : '';
     if (method === 'other' && !note) return c.json({ error: 'say_how_you_paid' }, 400);
+    const [me] = await db.q<{ for_fun: boolean }>(`select for_fun from guests where id = $1`, [g.id]);
+    if (me?.for_fun && (await picksClosed(db, e))) return c.json({ error: 'picks_locked' }, 409);
     await db.q(
-      `update guests set paid_claimed_at = now(), paid_method = $2, paid_note = nullif($3, ''), paid_claim_rejected_at = null
+      `update guests set paid_claimed_at = now(), paid_method = $2, paid_note = nullif($3, ''), paid_claim_rejected_at = null,
+              for_fun = false
         where id = $1 and not paid`,
       [g.id, method, note],
     );
     await audit(db, e.id, 'guest_claimed_paid', { id: g.id, name: g.name, method, note: note || undefined });
     return c.json({ ok: true, ...(await payStatus(db, g.id)) });
   });
+  /** True once picks are closed: the global lock time has passed or no question is still open. */
+  async function picksClosed(db: Db, e: EventRow) {
+    if (e.lock_at && Date.now() >= new Date(e.lock_at).getTime()) return true;
+    const [{ n }] = await db.q<{ n: number }>(`select count(*)::int as n from questions where event_id = $1 and status = 'open'`, [e.id]);
+    return n === 0;
+  }
+
+  // Guest chooses to play free, just for fun (can't win money), or switches back to buying in.
+  // Switching from fun to buy-in is only allowed before picks lock (no buying in once results are coming in).
+  app.post('/api/me/mode', requireGuest, async (c) => {
+    const db = c.var.db;
+    const e = c.var.event;
+    const g = c.var.guest!;
+    const b = await body(c);
+    const forFun = b.for_fun === true;
+    if (e.fun_only) return c.json({ error: 'no_buy_in' }, 400);
+    if (forFun && e.allow_fun_play === false) return c.json({ error: 'fun_play_off' }, 400);
+    const [cur] = await db.q<{ paid: boolean }>(`select paid from guests where id = $1`, [g.id]);
+    if (forFun && cur?.paid) return c.json({ error: 'already_paid' }, 409);
+    if (!forFun && (await picksClosed(db, e))) return c.json({ error: 'picks_locked' }, 409);
+    await db.q(
+      `update guests set for_fun = $2,
+              paid_claimed_at = case when $2 then null else paid_claimed_at end,
+              paid_method = case when $2 then null else paid_method end,
+              paid_note = case when $2 then null else paid_note end
+        where id = $1`,
+      [g.id, forFun],
+    );
+    await audit(db, e.id, forFun ? 'guest_plays_for_fun' : 'guest_buys_in', { id: g.id, name: g.name });
+    clearBoardCache();
+    return c.json({ ok: true, ...(await payStatus(db, g.id)) });
+  });
+
   app.delete('/api/me/paid-claim', requireGuest, async (c) => {
     const db = c.var.db;
     const g = c.var.guest!;
@@ -1176,7 +1221,7 @@ export function createApp(
     );
     const rows = await db.q(
       `select g.id, g.name, g.paid, g.paid_at, g.joined_at, g.hidden_on_tv, (g.pin_hash is not null) as has_pin,
-              g.paid_claimed_at, g.paid_method, g.paid_note,
+              g.paid_claimed_at, g.paid_method, g.paid_note, g.for_fun,
               coalesce(g.first_name || ' ' || g.last_name, g.name) as full_name,
               (select count(*)::int from picks p join questions q on q.id = p.question_id
                 where p.guest_id = g.id and q.status not in ('draft','void')) as answered,
@@ -1207,7 +1252,7 @@ export function createApp(
       // Confirming clears any "not received" flag; un-marking also clears the guest's claim so they can claim again.
       await db.q(
         `update guests set paid = $2, paid_at = case when $2 then now() else null end,
-                paid_claim_rejected_at = null,
+                paid_claim_rejected_at = null, for_fun = case when $2 then false else for_fun end,
                 paid_claimed_at = case when $2 then paid_claimed_at else null end
           where id = $1`,
         [id, b.paid],
@@ -1313,6 +1358,7 @@ export function createApp(
         f.apple_pay_phone = ph;
       }
       if (b.pay_message !== undefined) f.pay_message = String(b.pay_message).trim().slice(0, 300);
+      if (b.allow_fun_play !== undefined) f.allow_fun_play = Boolean(b.allow_fun_play);
       if (b.lock_at !== undefined) {
         if (b.lock_at === null || b.lock_at === '') f.lock_at = null;
         else {

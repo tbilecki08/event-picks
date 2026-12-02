@@ -90,6 +90,7 @@ export default function Settings() {
     payout_mode: event.payout_mode,
     split: (Array.isArray(event.payout_split) && event.payout_split.length === 3 ? event.payout_split : [60, 30, 10]).map(String),
     prize_paid_only: event.prize_paid_only,
+    allow_fun_play: (event as any).allow_fun_play !== false,
     gifts_on: event.gifts_on === true,
     fun_only: (event as any).fun_only === true,
     theme: (event as any).theme || 'speakeasy',
@@ -114,7 +115,7 @@ export default function Settings() {
         json: {
           couple_names: f.couple_names, wedding_date: f.wedding_date || null, timezone: f.timezone,
           buy_in_cents: Math.round(Number(f.buy_in) * 100), payment_note: f.payment_note,
-          payout_mode: f.payout_mode, payout_split: f.split.map(Number), prize_paid_only: f.prize_paid_only,
+          payout_mode: f.payout_mode, payout_split: f.split.map(Number), prize_paid_only: f.prize_paid_only, allow_fun_play: f.allow_fun_play,
           gifts_on: f.gifts_on, fund_note: f.fund_note,
           apple_pay_phone: f.apple_pay_phone, pay_message: f.pay_message,
           fun_only: f.fun_only, prize_note: f.prize_note, theme: f.theme,
@@ -233,6 +234,11 @@ export default function Settings() {
         <label className="flex items-center gap-3 min-h-12 text-sm">
           <input type="checkbox" className="w-6 h-6 accent-gold" checked={f.prize_paid_only} onChange={(e) => set('prize_paid_only', e.target.checked)} />
           Only paid guests who joined before lock can win money
+        </label>
+        <label className="flex items-start gap-3 min-h-12 text-sm">
+          <input type="checkbox" className="w-6 h-6 accent-gold mt-0.5" checked={f.allow_fun_play} onChange={(e) => set('allow_fun_play', e.target.checked)} />
+          <span>Let guests play free, just for fun, alongside buy-in players
+            <span className="block text-xs text-muted">They choose “Just for fun” when they sign up (or switch later). They show on the leaderboard with a 🎈 but can never win money.</span></span>
         </label>
         </>}
         <Btn className="w-full" onClick={save}>Save settings</Btn>

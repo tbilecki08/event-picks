@@ -30,6 +30,7 @@ export default function Join() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [pin, setPin] = useState('');
+  const [forFun, setForFun] = useState(false);
   const [exists, setExists] = useState<{ name: string; has_pin: boolean } | null>(null);
   const [resumePin, setResumePin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,7 +48,7 @@ export default function Join() {
     setBusy(true);
     try {
       const who = { first_name: firstName, last_name: lastName };
-      const d = await api('/api/join', { json: resume ? { ...who, resume: true, pin: resumePin } : { ...who, pin } });
+      const d = await api('/api/join', { json: resume ? { ...who, resume: true, pin: resumePin } : { ...who, pin, for_fun: forFun } });
       if (d.exists) { setExists({ name: d.name, has_pin: d.has_pin }); setResumePin(''); return; }
       setToken(d.token);
       nav('/play');
@@ -133,6 +134,19 @@ export default function Join() {
             </p>
             <label className="block text-sm text-muted" htmlFor="pin">Pick a 4-digit PIN <span className="text-xs">(to sign back in on another phone)</span></label>
             <PinInput id="pin" value={pin} onChange={setPin} />
+            {event && !event.fun_only && event.allow_fun_play && (
+              <fieldset className="space-y-2">
+                <legend className="block text-sm text-muted mb-1">How do you want to play?</legend>
+                {([[false, `Buy in · ${money(event.buy_in_cents)}`, 'Play to win the pot.'],
+                   [true, 'Just for fun · free', 'Play along and see your score. You can’t win any money.']] as const).map(([v, title, sub]) => (
+                  <label key={String(v)} className={`flex gap-3 items-start rounded-md border-2 p-3 cursor-pointer ${forFun === v ? 'border-gold bg-oxblood/40' : 'border-ivory/15'}`}>
+                    <input type="radio" name="mode" className="mt-1 w-5 h-5 accent-gold" checked={forFun === v} onChange={() => setForFun(v)} />
+                    <span><b className="block">{title}</b><span className="text-sm text-muted">{sub}</span></span>
+                  </label>
+                ))}
+                <p className="text-xs text-muted">Only guests who buy in (and are confirmed paid) can win money. You can switch later.</p>
+              </fieldset>
+            )}
             <Btn type="submit" className="w-full text-lg" disabled={busy || !firstName.trim() || !lastName.trim() || pin.length !== 4}>
               {busy ? 'Pulling up a chair…' : 'Take a seat'}
             </Btn>

@@ -112,3 +112,7 @@ After paying, guests tap **I've sent my buy-in** and pick how they sent it (Zell
 ## Problem reports
 
 Every guest page has a small **Something not working? Report a problem** link. Signed-in guests' reports are logged under their name automatically; people who haven't signed in type a name. Reports show in **Admin → Issues** (with a count on the tab), including which page they were on and their phone/browser. Mark them resolved or delete them. Limit: 5 reports per person per 15 minutes. **Set event ready** clears them.
+
+## Playing just for fun (alongside buy-in players)
+
+With a buy-in, guests choose at sign-up between **Buy in** (play for the pot) and **Just for fun** (free, can't win money). For-fun players make picks and show on the leaderboard and TV with a 🎈, but they're never eligible for money: if one finishes on top, the payout goes to the highest-placed paid player. Guests can switch to buying in until picks lock (not after). Admin → Guests shows them as "🎈 Fun" and doesn't count them as unpaid; marking one paid switches them to buy-in. Turn the option off in Settings ("Let guests play free, just for fun").
