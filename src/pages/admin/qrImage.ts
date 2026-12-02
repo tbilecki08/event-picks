@@ -148,7 +148,13 @@ export async function drawSignImage(o: SignImageOpts): Promise<HTMLCanvasElement
   const top = blocks.splice(0);
   const plain = (text: string, size: number, color: string, gap: number, weight = 400) =>
     textBlock(wrap(ctx, text, `${weight} ${size}px ${SANS}`, maxW).map((t) => [{ text: t, font: `${weight} ${size}px ${SANS}`, color }]), size, gap);
-  plain('Scan, type your name, and call the night.', f, C.ink, 0);
+  // Bold instructions: one line if it fits, otherwise an even break after the comma.
+  {
+    const font = `700 ${f}px ${SANS}`;
+    const one = 'Scan, type your name, and call the night.';
+    const lines = wrap(ctx, one, font, maxW).length === 1 ? [one] : ['Scan, type your name,', 'and call the night.'];
+    textBlock(lines.map((t) => [{ text: t, font, color: C.ink }]), f, 0);
+  }
   if (o.line2) plain(o.line2, 0.8 * f, C.ink, 0.3 * f);
   const bottom = blocks.splice(0);
 

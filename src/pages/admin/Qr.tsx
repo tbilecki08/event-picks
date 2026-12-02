@@ -36,6 +36,11 @@ export default function Qr() {
     QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#14110F', light: '#00000000' } }).then(setSvg);
   }, [url]);
   const [first, second] = event.couple_names.split(/\s*&\s*/);
+  // "Zelle siegels2026@gmail.com" -> "Zelle for buy-in: siegels2026@gmail.com"
+  const note = event.fun_only ? '' : (event.payment_note ?? '').trim();
+  const payLine = !note ? '' : /^zelle\b/i.test(note)
+    ? `Zelle for buy-in: ${note.replace(/^zelle\b[:\s]*/i, '')}`
+    : `Buy-in: ${note}`;
   const [perPage, setPerPage] = useState<'fit' | 'one'>('fit');
   const base = LAYOUTS[layout];
   const fitCount = base.spots.length;
@@ -50,7 +55,7 @@ export default function Qr() {
     try {
       const cv = await drawSignImage({
         wIn: L.w, hIn: L.h, fontPt: L.font, qrIn: L.qr, first, second, url, bw,
-        line2: !event.fun_only && event.payment_note ? event.payment_note : undefined,
+        line2: payLine || undefined,
       });
       await downloadCanvas(cv, `qr-sign-${layout}${bw ? '-bw' : ''}.jpg`);
     } finally { setSaving(false); }
@@ -77,8 +82,8 @@ export default function Qr() {
         </div>
         </div>
         <div className="flex flex-col items-center">
-        <div>Scan, type your name, and call the night.</div>
-        {!event.fun_only && event.payment_note && <div style={{ fontSize: '.8em', marginTop: '.3em' }}>{event.payment_note}</div>}
+        <div className="font-bold" style={{ textWrap: 'balance' } as React.CSSProperties}>Scan, type your name, and call the night.</div>
+        {payLine && <div style={{ fontSize: '.8em', marginTop: '.3em' }}>{payLine}</div>}
         </div>
       </div>
     </div>
