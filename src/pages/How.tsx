@@ -110,7 +110,7 @@ export default function How() {
       </Section>
 
       <Section n={4} title="Who decides what happened">
-        <p>When something happens, any guest can tap <b>"This happened"</b> on the Live Board. Those taps only alert the helpers running the game. They don't score anything.</p>
+        <p>Once picks lock, you become the couple’s eyes. When a moment happens (or doesn’t), tap <b>"This happened"</b> or <b>"It didn’t"</b>, or the answer you saw, under <b>Awaiting the result</b> on the Live Board. A gold “Report what happened” box on your pages takes you there. Those taps only alert the helpers running the game. They don't score anything.</p>
         <p>A helper confirms the real answer, and then points appear for everyone. If a helper makes a mistake, they can fix it, and everyone's points update automatically.</p>
         <p>If a moment never happens at all (say, there’s no bouquet toss), the helpers can cancel that question, and then nobody gets points for it.</p>
       </Section>

@@ -2,7 +2,7 @@ import { ReportProblem } from '../ReportProblem';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError, usePoll, money, pct, cx, getToken, clearToken } from '../lib';
-import { Btn, Chip, GuestNav, InfoBanner, Loading, Rank, Title, modeLabelFor, scoringStarted, type Board, type FeedItem, type LeaderRow } from '../ui';
+import { Btn, Chip, GuestNav, InfoBanner, Loading, Rank, ReportNudge, Title, modeLabelFor, scoringStarted, type Board, type FeedItem, type LeaderRow } from '../ui';
 import type { Question } from './Play';
 import { GiftCard } from '../GiftCard';
 import { WinnerCard } from '../WinnerCard';
@@ -18,6 +18,14 @@ export default function Live() {
 
   const b = board.data;
   const toast = useNewResult(b);
+  // Arriving from the "Report what happened" button on My Picks: jump to the reporting section.
+  const jumped = useRef(false);
+  useEffect(() => {
+    if (!jumped.current && b && mine.data && window.location.hash === '#awaiting') {
+      jumped.current = true;
+      setTimeout(() => document.getElementById('awaiting')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+    }
+  }, [b, mine.data]);
   if (!b) return <Loading label="Dealing the leaderboard…" />;
   const me = mine.data?.guest;
   const myRow = me ? b.leaderboard.find((r) => r.guest_id === me.id) : undefined;
@@ -34,6 +42,7 @@ export default function Live() {
     <main className="max-w-md mx-auto pb-28 px-4 pt-6 space-y-6">
       <Title sub={`${b.guests} at the table · ${modeLabelFor(b.event)}`}>The Leaderboard</Title>
       <InfoBanner event={b.event} pot={b.pot_cents} fund={b.fund.total_cents} guestName={me?.name} />
+      {me && <ReportNudge count={awaiting.length} someOpen={open.length > 0} onLive={() => document.getElementById('awaiting')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />}
 
       {b.reveal && b.payout.winners.length > 0 && (
         <div className="deco rounded-lg bg-oxblood p-5 text-center pop">
@@ -83,7 +92,7 @@ export default function Live() {
       </section>
 
       {awaiting.length > 0 && (
-        <section className="space-y-3">
+        <section id="awaiting" className="space-y-3 scroll-mt-28">
           <h2 className="rule font-display text-lg font-bold tracking-widest uppercase">Awaiting the result</h2>
           <p className="text-xs text-muted text-center">Saw it happen? Tell the house. An admin confirms before anything scores.</p>
           {awaiting.map((f) => (

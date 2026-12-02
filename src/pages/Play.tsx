@@ -1,7 +1,7 @@
 import { ReportProblem } from '../ReportProblem';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, usePoll, fmtTime, pct, cx, clearToken } from '../lib';
-import { Btn, Chip, GuestNav, InfoBanner, Loading, Title, type PublicEvent } from '../ui';
+import { Btn, Chip, GuestNav, InfoBanner, Loading, ReportNudge, Title, type PublicEvent } from '../ui';
 import { Navigate } from 'react-router-dom';
 import { GiftCard } from '../GiftCard';
 import { WinnerCard } from '../WinnerCard';
@@ -120,6 +120,7 @@ export default function Play() {
   const live = data.questions.filter((q) => q.status !== 'void');
   const answered = live.filter((q) => q.my_pick && (q.my_pick.option_id || q.my_pick.numeric_value != null)).length;
   const anyOpen = live.some((q) => q.status === 'open');
+  const waiting = live.filter((q) => q.status === 'locked' && q.id !== data.tiebreaker_question_id).length;
   const tz = event.timezone;
   const unsaved = Object.values(save).filter((s) => s === 'retrying').length;
 
@@ -141,7 +142,8 @@ export default function Play() {
 
       <div className="px-4 pt-6 space-y-6">
         <WinnerCard reveal={reveal} />
-        <Title sub="Tap to pick. Change your mind any time before lock.">Make Your Picks</Title>
+        <ReportNudge count={waiting} someOpen={anyOpen} />
+        <Title sub={anyOpen ? 'Tap to pick. Change your mind any time before lock.' : 'All picks are in. Good luck!'}>Make Your Picks</Title>
         <InfoBanner event={event} pot={pot} fund={fund} guestName={data.guest.name} />
         <GiftCard event={event} />
         <p className="text-xs text-muted text-center leading-relaxed">

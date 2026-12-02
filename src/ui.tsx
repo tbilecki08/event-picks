@@ -206,3 +206,21 @@ export function Rank({ rank, tied, className, tagClass = 'text-[9px]' }: { rank:
 export const modeLabelFor = (e: PublicEvent) => (e.fun_only ? `Playing for ${prizeLabel(e).toLowerCase() === 'bragging rights' ? 'bragging rights' : prizeLabel(e)}` : modeLabel(e.payout_mode));
 export const modeLabel = (m: string) =>
   m === 'split_ties' ? 'Ties for first split the pot' : m === 'top3' ? 'Top 3 get paid' : 'Winner takes all';
+
+/** After lock: tells guests they can report what happened (on the Live Board). */
+export function ReportNudge({ count, onLive, someOpen }: { count: number; onLive?: () => void; someOpen?: boolean }) {
+  if (count <= 0) return null;
+  const btn = 'inline-flex items-center justify-center min-h-11 px-5 rounded-md bg-gold text-ink font-bold text-sm';
+  return (
+    <div className="rounded-lg border-2 border-gold/70 bg-oxblood/40 p-4 text-center space-y-2">
+      <p className="font-display text-lg font-bold text-gold">🔒 {someOpen ? 'Some picks are locked.' : 'Picks are locked.'} Be our eyes!</p>
+      <p className="text-sm leading-snug">
+        Saw one of the moments happen (or not)? Tap <b>“This happened”</b> or <b>“It didn’t”</b>, or the answer you saw.
+        The couple’s helpers confirm it before anything scores.
+      </p>
+      {onLive
+        ? <button onClick={onLive} className={btn}>Report what happened ({count} waiting)</button>
+        : <Link to="/live#awaiting" className={btn}>Report what happened ({count} waiting)</Link>}
+    </div>
+  );
+}
