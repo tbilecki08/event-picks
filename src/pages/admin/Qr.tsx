@@ -14,11 +14,11 @@ import { drawSignImage, downloadCanvas } from './qrImage';
 type Layout = '8x10' | '5x7' | '4x6';
 type Spot = { x: number; y: number; rot?: boolean };
 const LAYOUTS: Record<Layout, { label: string; note: string; landscape: boolean; w: number; h: number; font: number; qr: number; spots: Spot[] }> = {
-  '8x10': { label: '8 × 10 (1 per page)', note: 'One 8 × 10 in sign. Trim the thin white edge on the dashed line to fit an 8 × 10 frame, or leave it as a letter-size sign.',
+  '8x10': { label: '8 × 10', note: 'One 8 × 10 in sign. Trim the thin white edge on the dashed line to fit an 8 × 10 frame, or leave it as a letter-size sign.',
     landscape: false, w: 8, h: 10, font: 22, qr: 4.4, spots: [{ x: 0, y: 0.25 }] },
-  '5x7': { label: '5 × 7 (2 per page)', note: 'Two 5 × 7 in cards on a sideways (landscape) page. Cut on the dashed lines to fit 5 × 7 frames.',
+  '5x7': { label: '5 × 7', note: 'Two 5 × 7 in cards on a sideways (landscape) page. Cut on the dashed lines to fit 5 × 7 frames.',
     landscape: true, w: 5, h: 7, font: 15, qr: 3, spots: [{ x: 0.25, y: 0.5 }, { x: 5.25, y: 0.5 }] },
-  '4x6': { label: '4 × 6 (3 per page)', note: 'Three 4 × 6 in cards: one turned sideways at the top and two upright below. Cut on the dashed lines to fit 4 × 6 frames or card stands.',
+  '4x6': { label: '4 × 6', note: 'Three 4 × 6 in cards: one turned sideways at the top and two upright below. Cut on the dashed lines to fit 4 × 6 frames or card stands.',
     landscape: false, w: 4, h: 6, font: 12, qr: 2.4, spots: [{ x: 1, y: 0, rot: true }, { x: 0, y: 4.25 }, { x: 4, y: 4.25 }] },
 };
 
@@ -36,7 +36,14 @@ export default function Qr() {
     QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#14110F', light: '#00000000' } }).then(setSvg);
   }, [url]);
   const [first, second] = event.couple_names.split(/\s*&\s*/);
-  const L = LAYOUTS[layout];
+  const [perPage, setPerPage] = useState<'fit' | 'one'>('fit');
+  const base = LAYOUTS[layout];
+  const fitCount = base.spots.length;
+  // "1 per page": one sign centred on an upright letter page, with cut lines.
+  const L = perPage === 'one' && fitCount > 1
+    ? { ...base, landscape: false, spots: [{ x: (8 - base.w) / 2, y: (10.5 - base.h) / 2 }],
+        note: `One ${base.w} × ${base.h} in sign in the middle of the page. Cut on the dashed lines.` }
+    : base;
   const [saving, setSaving] = useState(false);
   async function saveImage() {
     setSaving(true);
@@ -87,7 +94,7 @@ export default function Qr() {
           </div>
           <div className="flex flex-col gap-2 items-end">
             <Btn onClick={() => window.print()}>Print</Btn>
-            <Btn variant="ghost" disabled={saving} onClick={saveImage}>{saving ? 'Saving…' : 'Save as image'}</Btn>
+            <Btn variant="ghost" disabled={saving} onClick={saveImage}>{saving ? 'Saving…' : `Save one ${L.w} × ${L.h} as image`}</Btn>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -95,6 +102,14 @@ export default function Qr() {
             <button key={k} onClick={() => setLayout(k)}
               className={cx('px-3 min-h-10 rounded-md border text-sm', layout === k ? 'bg-gold text-ink border-gold font-bold' : 'border-ivory/20 text-ivory')}>
               {LAYOUTS[k].label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {fitCount > 1 && (['one', 'fit'] as const).map((v) => (
+            <button key={v} onClick={() => setPerPage(v)}
+              className={cx('px-3 min-h-10 rounded-md border text-sm', perPage === v ? 'bg-gold text-ink border-gold font-bold' : 'border-ivory/20 text-ivory')}>
+              {v === 'one' ? '1 per page' : `${fitCount} per page`}
             </button>
           ))}
         </div>
