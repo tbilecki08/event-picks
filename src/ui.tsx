@@ -246,7 +246,7 @@ export function ReportNudge({ count, onLive, someOpen }: { count: number; onLive
     <div className="rounded-lg border-2 border-gold/70 bg-oxblood/40 p-4 text-center space-y-2">
       <p className="font-display text-lg font-bold text-gold">🔒 {someOpen ? 'Some picks are locked.' : 'Picks are locked.'} Be our eyes!</p>
       <p className="text-sm leading-snug">
-        Saw one of the moments happen (or not)? Tap <b>“This happened”</b> or <b>“It didn’t”</b>, or the answer you saw.
+        Saw one of the moments happen (or not)?<br />Tap <b>“This happened”</b> or <b>“It didn’t”</b>, or the answer you saw.
         The couple’s helpers confirm it before anything scores.
       </p>
       {onLive
