@@ -63,7 +63,7 @@ export function PayCard({ event, guestName }: { event: PublicEvent; guestName?: 
   );
 }
 
-export type PayState = { full_name?: string; for_fun?: boolean; paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null };
+export type PayState = { full_name?: string; for_fun?: boolean; fun_locked?: boolean; paid: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; paid_claim_rejected_at: string | null };
 const METHOD_LABEL: Record<string, string> = { zelle: 'Zelle', apple_cash: 'Apple Cash', other: 'another way' };
 
 /** Under the buy-in box: pay options, then "I've sent my buy-in" -> awaiting the admin's check -> paid. */

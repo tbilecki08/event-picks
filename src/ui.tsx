@@ -121,14 +121,16 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
           <Chip value="🎈" size={34} />
           <div className="flex-1 leading-snug">
             <div className="font-bold text-gold text-base">You're playing just for fun.</div>
-            <div className="text-xs text-muted">You're on the leaderboard, but you can't win money. Only guests who buy in can.</div>
+            <div className="text-xs text-muted">{pay.data.fun_locked
+              ? 'The hosts set you up to play for fun. Make your picks and enjoy the show!'
+              : "You're on the leaderboard, but you can't win money. Only guests who buy in can."}</div>
           </div>
           <div className="text-right self-start">
             <div className="text-[10px] uppercase tracking-widest text-muted">Pot</div>
             <div className="font-display text-xl font-bold text-gold">{money(pot)}</div>
           </div>
         </div>
-        <div className="flex justify-center pt-3">
+        {!pay.data.fun_locked && <div className="flex justify-center pt-3">
           <button onClick={async () => {
               setModeErr('');
               try { pay.setData({ ...pay.data!, ...(await api('/api/me/mode', { json: { for_fun: false } })) }); }
@@ -137,7 +139,7 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
             className="min-h-11 px-5 rounded-md border-2 border-gold/60 text-gold font-bold text-sm">
             Buy in ({money(event.buy_in_cents)}) to play for the pot
           </button>
-        </div>
+        </div>}
         {modeErr && <p className="text-xs text-center text-muted pt-2">{modeErr}</p>}
       </div>
     );

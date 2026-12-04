@@ -4,7 +4,7 @@ import { Btn, Loading } from '../../ui';
 import { errText, useAdmin } from './Admin';
 import { ConfirmBtn } from './Queue';
 
-interface G { id: string; name: string; full_name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; for_fun: boolean }
+interface G { id: string; name: string; full_name: string; paid: boolean; joined_at: string; answered: number; has_tiebreaker: boolean; joined_before_lock: boolean; hidden_on_tv: boolean; has_pin: boolean; paid_claimed_at: string | null; paid_method: string | null; paid_note: string | null; for_fun: boolean; fun_locked: boolean }
 
 export default function Guests() {
   const { event } = useAdmin();
@@ -98,15 +98,16 @@ export default function Guests() {
         {shown.map((g) => (
           <li key={g.id} className="rounded-md bg-ink-2 border border-ivory/10 p-2">
             <div className="flex items-center gap-2">
-              {!fun && <button onClick={() => (g.paid ? setUnpay(g) : togglePaid(g))}
+              {!fun && <button disabled={g.fun_locked && !g.paid} onClick={() => (g.paid ? setUnpay(g) : togglePaid(g))}
                 className={cx('min-h-12 w-20 rounded-md font-bold text-sm border-2 leading-tight', g.paid ? 'bg-gold text-ink border-gold' : g.paid_claimed_at ? 'border-gold text-gold border-dashed' : g.for_fun ? 'border-ivory/15 text-muted/80' : 'border-ivory/30 text-muted')}
-                title={g.for_fun && !g.paid ? 'Playing for fun. Tap to mark paid if they bought in after all.' : undefined}>
-                {g.paid ? '✓ Paid' : g.paid_claimed_at ? 'To check' : g.for_fun ? '🎈 Fun' : 'Unpaid'}
+                title={g.fun_locked && !g.paid ? 'Fun only: can’t buy in (turn off under the guest’s name)' : g.for_fun && !g.paid ? 'Playing for fun. Tap to mark paid if they bought in after all.' : undefined}>
+                {g.paid ? '✓ Paid' : g.paid_claimed_at ? 'To check' : g.fun_locked ? '🎈 Fun only' : g.for_fun ? '🎈 Fun' : 'Unpaid'}
               </button>}
               <button className="flex-1 text-left" onClick={() => { setRenaming(renaming === g.id ? null : g.id); setNewName(g.full_name); }}>
                 <div className="font-semibold">
                   {g.full_name}
                   {g.full_name !== g.name && <span className="text-xs text-muted font-normal"> · shown as {g.name}</span>}
+                  {g.fun_locked && <span className="ml-2 text-[10px] font-bold uppercase bg-oxblood text-gold px-1.5 py-0.5 rounded">🎈 fun only</span>}
                   {g.hidden_on_tv && <span className="ml-2 text-[10px] font-bold uppercase bg-oxblood text-gold px-1.5 py-0.5 rounded">hidden from TV</span>}
                 </div>
                 <div className="text-xs text-muted">
@@ -130,7 +131,13 @@ export default function Guests() {
                   <ConfirmBtn onConfirm={() => update(g, { reset_pin: true }, `PIN cleared. ${g.name} picks a new one next time they sign in.`)} confirmText="Clear PIN?">Reset PIN</ConfirmBtn>
                   <ConfirmBtn variant="red" onConfirm={() => remove(g)} confirmText="Remove + picks?">Remove</ConfirmBtn>
                 </div>
-                <p className="text-xs text-muted">Hide name: still plays and can win, but shows as "Hidden guest" on the TV and leaderboard.</p>
+                {!fun && (
+                  <Btn variant={g.fun_locked ? 'gold' : 'dark'} className="w-full"
+                    onClick={() => update(g, { fun_locked: !g.fun_locked }, g.fun_locked ? `${g.name} can buy in again.` : `${g.name} now plays just for fun and can't buy in.`)}>
+                    {g.fun_locked ? '🎈 Fun only: on (tap to allow buying in)' : '🎈 Make fun only (can’t buy in)'}
+                  </Btn>
+                )}
+                <p className="text-xs text-muted">Hide name: still plays and can win, but shows as "Hidden guest" on the TV and leaderboard.{!fun && ' Fun only: for people who shouldn’t play for money, like the couple. They make picks and show on the board with a 🎈, but can’t buy in or win.'}</p>
               </div>
             )}
           </li>

@@ -539,7 +539,7 @@ describe('payment options', () => {
 
   it('adds the payment columns to an older database automatically', async () => {
     await resetDb();
-    await pg.exec(`drop table issues; drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at; alter table guests drop column paid_claimed_at, drop column paid_method, drop column paid_claim_rejected_at, drop column paid_note, drop column for_fun; alter table events drop column allow_fun_play;`);
+    await pg.exec(`drop table issues; drop table event_images; alter table events drop column apple_pay_phone, drop column pay_message, drop column zelle_qr_at; alter table guests drop column paid_claimed_at, drop column paid_method, drop column paid_claim_rejected_at, drop column paid_note, drop column for_fun, drop column fun_locked; alter table events drop column allow_fun_play;`);
     (await import('../worker/app')).resetSchemaCheck();
     const ev = (await req('/api/event')).data.event;
     expect(ev.apple_pay_phone).toBe('');
@@ -733,6 +733,17 @@ describe('playing for fun next to buy-in players', () => {
     await req('/api/admin/lock-all', { admin: true, json: {} });
     expect((await req('/api/me/mode', { token: late.token, json: { for_fun: false } })).data.error).toBe('picks_locked');
     expect((await req('/api/me/paid-claim', { token: late.token, json: { method: 'zelle' } })).data.error).toBe('picks_locked');
+    // admin "fun only" (e.g. the couple): can't buy in, claim, or be marked paid
+    const bride = (await req('/api/join', { json: { first_name: 'Christie', last_name: 'Bride', pin: '4444' } })).data;
+    const brideId = bride.guest.id;
+    await req(`/api/admin/guests/${brideId}`, { method: 'PUT', admin: true, json: { fun_locked: true } });
+    expect((await req('/api/me', { token: bride.token })).data.guest).toMatchObject({ for_fun: true, fun_locked: true });
+    expect((await req('/api/me/mode', { token: bride.token, json: { for_fun: false } })).data.error).toBe('fun_only_guest');
+    expect((await req(`/api/admin/guests/${brideId}`, { method: 'PUT', admin: true, json: { paid: true } })).data.error).toBe('fun_only_guest');
+    expect((await req('/api/board')).data.leaderboard.find((r: any) => r.guest_id === brideId)).toMatchObject({ for_fun: true, eligible: false });
+    await req(`/api/admin/guests/${brideId}`, { method: 'PUT', admin: true, json: { fun_locked: false } });
+    expect((await req(`/api/admin/guests/${brideId}`, { method: 'PUT', admin: true, json: { paid: true } })).status).toBe(200);
+    expect((await req(`/api/admin/guests/${brideId}`, { method: 'PUT', admin: true, json: { fun_locked: true } })).data.error).toBe('unmark_paid_first');
     await req('/api/admin/settings', { method: 'PUT', admin: true, json: { allow_fun_play: false } });
     expect((await req('/api/me/mode', { token: paid.token, json: { for_fun: true } })).data.error).toBe('fun_play_off');
   });

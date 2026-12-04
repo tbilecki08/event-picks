@@ -74,6 +74,7 @@ create table if not exists guests (
   hidden_on_tv boolean not null default false,
   first_name text,                      -- as typed at sign-up
   for_fun boolean not null default false, -- chose to play free, just for fun (never wins money)
+  fun_locked boolean not null default false, -- admin set "fun only" (e.g. the couple): can't buy in or win money
   last_name text,                       -- public name is "First L" unless two would match, then the full name
   paid_claimed_at timestamptz,          -- guest tapped "I've sent my buy-in" (awaiting the admin's check)
   paid_method text,                     -- zelle | apple_cash | other
