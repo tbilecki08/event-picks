@@ -58,7 +58,7 @@ export default function Tv() {
   const [first, second] = (b?.event.couple_names ?? 'Christie & Jonathan').split(/\s*&\s*/);
   const latest = b?.recent[0];
   const ticker = b?.recent ?? [];
-  const winners = new Map((b?.payout.winners ?? []).map((w) => [w.guest_id, w.amount_cents]));
+  const winners = new Map(started || b?.reveal ? (b?.payout.winners ?? []).map((w) => [w.guest_id, w.amount_cents]) : []);
 
   return (
     <div className="fixed inset-0 bg-ink overflow-hidden">
@@ -139,7 +139,7 @@ export default function Tv() {
                 )}
                 <div className="font-display font-bold text-[34px] leading-tight mt-3">Scan to join the game</div>
                 <HostName />
-                {b?.payout.provisional && <div className="text-gold text-lg mt-1">Tied at the top. The tiebreaker decides it.</div>}
+                {b?.payout.provisional && started && <div className="text-gold text-lg mt-1">Tied at the top. The tiebreaker decides it.</div>}
               </div>
             </aside>
           </div>

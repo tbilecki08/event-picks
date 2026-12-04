@@ -30,7 +30,8 @@ export default function Live() {
   const me = mine.data?.guest;
   const myRow = me ? b.leaderboard.find((r) => r.guest_id === me.id) : undefined;
   const qById = new Map((mine.data?.questions ?? []).map((q) => [q.id, q]));
-  const winners = new Map(b.payout.winners.map((w) => [w.guest_id, w.amount_cents]));
+  // Projected winnings only once scoring has started (before that everyone is tied at 0).
+  const winners = new Map(scoringStarted(b) || b.reveal ? b.payout.winners.map((w) => [w.guest_id, w.amount_cents]) : []);
   const tbId = b.event.tiebreaker_question_id;
 
   const resolved = b.feed.filter((f) => f.status === 'resolved' && f.id !== tbId)
@@ -79,7 +80,7 @@ export default function Live() {
         {!b.event.fun_only && b.leaderboard.some((r) => !r.eligible) && (
           <p className="text-xs text-center text-muted">Only guests who bought in can win money. 🎈 = playing just for fun. If one of them finishes on top, the money goes to the highest-placed buy-in player.</p>
         )}
-        {b.payout.provisional && (
+        {b.payout.provisional && scoringStarted(b) && (
           <p className="text-xs text-center text-gold">Tied at the top: the ceremony-length tiebreaker decides it once it's in.</p>
         )}
         {b.tiebreaker_actual != null && (
