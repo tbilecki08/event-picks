@@ -122,7 +122,7 @@ export function InfoBanner({ event, pot, fund, guestName }: { event: PublicEvent
           <div className="flex-1 leading-snug">
             <div className="font-bold text-gold text-base">You're playing just for fun.</div>
             <div className="text-xs text-muted">{pay.data.fun_locked
-              ? 'The hosts set you up to play for fun. Make your picks and enjoy the show!'
+              ? 'The hosts set you up to play just for fun, so there’s no buy-in for you and nothing is wrong. Make your picks and watch the leaderboard. You just can’t win the money.'
               : "You're on the leaderboard, but you can't win money. Only guests who buy in can."}</div>
           </div>
           <div className="text-right self-start">
