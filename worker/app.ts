@@ -1209,9 +1209,14 @@ export function createApp(
 
   // ---------------- guests
   admin.get('/guests/awaiting', async (c) => {
-    const [{ n }] = await c.var.db.q<{ n: number }>(
-      `select count(*)::int as n from guests where event_id = $1 and not paid and paid_claimed_at is not null`, [c.var.event.id]);
-    return c.json({ awaiting: c.var.event.fun_only ? 0 : n });
+    const [r] = await c.var.db.q<{ total: number; paid: number; awaiting: number; for_fun: number }>(
+      `select count(*)::int as total,
+              count(*) filter (where paid)::int as paid,
+              count(*) filter (where not paid and paid_claimed_at is not null)::int as awaiting,
+              count(*) filter (where not paid and paid_claimed_at is null and for_fun)::int as for_fun
+         from guests where event_id = $1`, [c.var.event.id]);
+    const fun = c.var.event.fun_only;
+    return c.json({ total: r.total, paid: fun ? 0 : r.paid, awaiting: fun ? 0 : r.awaiting, for_fun: fun ? 0 : r.for_fun });
   });
 
   admin.get('/guests', async (c) => {

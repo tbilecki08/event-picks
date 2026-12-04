@@ -61,6 +61,7 @@ export default function Admin() {
           <NavLink to="/admin/settings" className={tab}>Settings</NavLink>
           <NavLink to="/admin/qr" className={tab}>QR signs</NavLink>
         </nav>
+        <SignupCount funOnly={event.fun_only} />
         {!event.lock_at && (
           <div className="no-print m-3 rounded-md bg-oxblood border border-gold p-3 text-sm">
             <b className="text-gold">No global lock time set.</b> Picks stay open until you tap "Lock all now" or set a time in Settings.
@@ -136,5 +137,21 @@ function IssuesTabLabel() {
       Issues
       {n > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-oxblood text-gold text-[11px] font-bold grid place-items-center border border-gold/60" title={`${n} open`}>{n}</span>}
     </span>
+  );
+}
+
+/** Shown on every admin tab: how many people have signed up (and paid). Updates every 30 seconds. */
+function SignupCount({ funOnly }: { funOnly: boolean }) {
+  const { data } = usePoll(() => api<{ total: number; paid: number; awaiting: number; for_fun: number }>('/api/admin/guests/awaiting'), 30000);
+  if (!data) return null;
+  return (
+    <div className="no-print mx-3 mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+      <span><b className="font-display text-xl text-gold">{data.total}</b> signed up</span>
+      {!funOnly && <>
+        <span className="text-muted">· {data.paid} paid</span>
+        {data.awaiting > 0 && <span className="text-gold">· {data.awaiting} to check</span>}
+        {data.for_fun > 0 && <span className="text-muted">· 🎈 {data.for_fun} for fun</span>}
+      </>}
+    </div>
   );
 }
